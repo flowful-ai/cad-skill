@@ -116,6 +116,46 @@ def bed_fit(extents, bed, margin=5.0):
     return False, "; ".join(problems)
 
 
+def find_overhangs(tm, max_angle=45.0, min_area=1.0, max_regions=5):
+    """Find surfaces that would print over air in the exported orientation.
+
+    `max_angle` is the lean from vertical a wall can have without support: a
+    vertical wall is 0, a flat ceiling is 90. The lowest Z of the mesh is the
+    print bed, and faces lying on it are supported. Regions under `min_area`
+    mm2 are dropped. Bridges are included: the mesh alone does not say how
+    far a slicer can span.
+
+    Returns {"area_mm2": total, "regions": [...]} with the `max_regions`
+    largest regions, each {"area_mm2", "min", "max"} (bounding box corners).
+    """
+    floor = tm.bounds[0][2]
+    on_bed = (tm.triangles[:, :, 2] < floor + 0.01).all(axis=1)
+    # A face leaning `a` degrees outward has a normal with z = -sin(a). The
+    # extra degree keeps exact 45 degree chamfers out despite float noise.
+    steep = tm.face_normals[:, 2] < -math.sin(math.radians(max_angle + 1))
+    over_air = steep & ~on_bed
+
+    pairs = tm.face_adjacency
+    pairs = pairs[over_air[pairs].all(axis=1)]
+    regions = []
+    for group in trimesh.graph.connected_components(
+            pairs, nodes=np.flatnonzero(over_air)):
+        area = float(tm.area_faces[group].sum())
+        if area < min_area:
+            continue
+        points = tm.triangles[group].reshape(-1, 3)
+        regions.append({
+            "area_mm2": round(area, 1),
+            "min": [round(float(v), 1) for v in points.min(axis=0)],
+            "max": [round(float(v), 1) for v in points.max(axis=0)],
+        })
+    regions.sort(key=lambda r: r["area_mm2"], reverse=True)
+    return {
+        "area_mm2": round(sum(r["area_mm2"] for r in regions), 1),
+        "regions": regions[:max_regions],
+    }
+
+
 def estimate_mass(tm, density=1.24, shell=0.85, infill=0.15):
     """Approximate printed mass in grams (default: PLA, 2 walls, 15% infill).
 

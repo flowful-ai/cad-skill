@@ -1,4 +1,6 @@
+import cadquery as cq
 import pytest
+
 import mesh_io
 
 
@@ -60,3 +62,39 @@ def test_estimate_mass_hollow_less_than_solid(tmp_stl):
     # A 10 mm cube is mostly skin: estimate sits between 15% and 100% solid.
     assert solid * 0.15 < est < solid
     assert mesh_io.estimate_mass(tm, infill=1.0) == pytest.approx(solid)
+
+
+def overhangs(tmp_path, model):
+    path = str(tmp_path / "model.stl")
+    cq.exporters.export(model, path, tolerance=0.01, angularTolerance=0.1)
+    return mesh_io.find_overhangs(mesh_io.load_mesh(path))
+
+
+def test_overhangs_ignore_the_bed_face(tmp_path):
+    # Centred on the origin: the bed is the lowest Z, not Z=0.
+    assert overhangs(tmp_path, cq.Workplane("XY").box(40, 40, 10))["area_mm2"] == 0
+
+
+def test_overhangs_measure_and_locate_a_ceiling(tmp_path):
+    stem = cq.Workplane("XY").box(10, 10, 20, centered=(True, True, False))
+    top = cq.Workplane("XY").workplane(offset=20).box(
+        60, 60, 5, centered=(True, True, False))
+    found = overhangs(tmp_path, stem.union(top))
+    assert found["area_mm2"] == pytest.approx(60 * 60 - 10 * 10)
+    assert found["regions"] == [{
+        "area_mm2": found["area_mm2"],
+        "min": [-30, -30, 20], "max": [30, 30, 20],
+    }]
+
+
+@pytest.mark.parametrize("lean, flagged", [(10, False), (45, False), (50, True)])
+def test_overhangs_limit_is_45_degrees_from_vertical(tmp_path, lean, flagged):
+    flare = cq.Workplane("XY").circle(20).extrude(10, taper=-lean)
+    assert (overhangs(tmp_path, flare)["area_mm2"] > 0) is flagged
+
+
+def test_overhangs_count_separate_regions(tmp_path):
+    block = cq.Workplane("XY").box(60, 20, 20)
+    tunnels = cq.Workplane("XZ").pushPoints([(-15, 0), (15, 0)]).rect(8, 8)
+    found = overhangs(tmp_path, block.cut(tunnels.extrude(30, both=True)))
+    assert [r["area_mm2"] for r in found["regions"]] == [160, 160]

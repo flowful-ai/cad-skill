@@ -143,52 +143,21 @@ Note: `preview.py` checks watertight status automatically when generating previe
 
 ## 4. Printability Analysis
 
-### Overhang Detection (Approximate)
+### Overhang Detection
 
-```python
-import trimesh
-import numpy as np
+`run_cadquery_model.py` reports `overhangs` for every STL when run with `--preview`, `--strict` or `--bed`. It measures the surfaces that lean more than 45 degrees from vertical, leaving out the faces resting on the bed:
 
-def check_overhangs(stl_path, max_angle=45):
-    """Check for faces with overhang angle beyond threshold.
-
-    Overhang angle is measured from the horizontal plane.
-    A flat bottom (normal pointing straight down) = 0 deg overhang (safe).
-    A face angled 50 deg from horizontal = needs supports if max_angle=45.
-
-    Returns percentage of total faces that may need supports.
-    """
-    tm = trimesh.load(stl_path, force="mesh")
-    normals = tm.face_normals
-
-    # Only check downward-facing normals (potential overhangs)
-    downward = normals[:, 2] < 0
-    if not downward.any():
-        return 0.0
-
-    down = np.array([0, 0, -1])
-    down_normals = normals[downward]
-
-    # Angle between each normal and straight-down vector
-    cos_angles = np.dot(down_normals, down) / (
-        np.linalg.norm(down_normals, axis=1) + 1e-10
-    )
-    angles_from_down = np.degrees(np.arccos(np.clip(cos_angles, -1, 1)))
-
-    # angle_from_down=0 means flat bottom (safe)
-    # angle_from_down=90 means vertical face (safe)
-    # Overhang angle from horizontal = 90 - angle_from_down
-    overhang_from_horizontal = 90 - angles_from_down
-    problem_faces = np.sum(overhang_from_horizontal > max_angle)
-
-    return problem_faces / len(normals) * 100
-
-pct = check_overhangs("model.stl")
-if pct > 5:
-    print(f"WARNING: {pct:.0f}% faces may need supports")
-else:
-    print(f"OK: Model looks printable without supports ({pct:.1f}% overhang)")
+```json
+"overhangs": [{"stl": "table.stl", "area_mm2": 3500.0,
+               "regions": [{"area_mm2": 3500.0, "min": [-30, -30, 20], "max": [30, 30, 20]}]}]
 ```
+
+The part is measured as exported, with its lowest point on the bed, so export it in the print orientation. Each region has its bounding box in model coordinates, to trace it back to the feature that made it. Only the five largest are listed; `area_mm2` adds up all of them. Regions under 1mm² are ignored.
+
+An overhang never fails the run, because some are fine. Decide for each region:
+- **Bridge**: a flat ceiling held on two opposite sides, less than 20mm between them, prints without support. The gaps between Gridfinity feet show up this way.
+- **Small round hole through a wall** (up to about 8mm across): the curved top holds itself. For larger ones use a teardrop.
+- **Anything else**: rotate the part, or replace the ceiling with a 45 degree chamfer. If neither works, recommend supports at delivery.
 
 ### Thin Wall Detection
 

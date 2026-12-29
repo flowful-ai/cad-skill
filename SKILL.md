@@ -116,7 +116,7 @@ Build the model in phases. At each phase, export an STL, render a preview, self-
 ```bash
 python3 run_cadquery_model.py model.py --preview --strict --bed a1
 ```
-This executes `model.py`, finds the STL it wrote, renders the multi-view preview, and emits a JSON result with `success`, `stdout`, `stderr`, `stl`, `preview`, `watertight`, `bboxes` (measured X/Y/Z of each STL, in mm) and `fits_bed`. With `--strict`, a non-watertight mesh is a hard failure. With `--bed`, a part that does not fit the build volume (90° rotation allowed, 5mm kept free per side) is a hard failure; it takes a printer name (`a1`, `a1mini`, `p1s`, `x1c`, `h2d`, `mk4`, `mini`, `core1`, `ender3`, `k1`, full list in `mesh_io.PRINTER_BEDS`) or `WxDxH` in mm. Use this as the default loop: if `success` is false, read the `stderr` field to fix the CadQuery script, then re-run. Compare `bboxes` with the dimensions you meant to build.
+This executes `model.py`, finds the STL it wrote, renders the multi-view preview, and emits a JSON result with `success`, `stdout`, `stderr`, `stl`, `preview`, `watertight`, `bboxes` (measured X/Y/Z of each STL, in mm), `overhangs` (surfaces of each STL that may need support, with their position) and `fits_bed`. With `--strict`, a non-watertight mesh is a hard failure. With `--bed`, a part that does not fit the build volume (90° rotation allowed, 5mm kept free per side) is a hard failure; it takes a printer name (`a1`, `a1mini`, `p1s`, `x1c`, `h2d`, `mk4`, `mini`, `core1`, `ender3`, `k1`, full list in `mesh_io.PRINTER_BEDS`) or `WxDxH` in mm. Use this as the default loop: if `success` is false, read the `stderr` field to fix the CadQuery script, then re-run. Compare `bboxes` with the dimensions you meant to build, and check each region in `overhangs` against "Overhang Detection" in `design-review.md`.
 
 **Rendering only (when the STL already exists):**
 ```bash
@@ -448,7 +448,7 @@ Only include parameters the user would plausibly want to change. Skip internal c
 Before delivering a model, verify:
 - [ ] All dimensions are parameterized (no magic numbers in geometry code)
 - [ ] Wall thickness >= 1.2mm
-- [ ] Designed for printability (minimal overhangs/supports)
+- [ ] Designed for printability (every region in `overhangs` is a short bridge, removed, or called out as needing support)
 - [ ] Print orientation noted in comments
 - [ ] STL exported and file size is reasonable (not 0 bytes)
 - [ ] Clear parameter names with units

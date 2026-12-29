@@ -29,6 +29,9 @@ Emits a single JSON object to stdout (key order matches the emitted JSON):
       "watertight": true/false/null,        # true only if ALL meshes are watertight
       "bboxes": [[x, y, z], ...],           # mm, one per STL (after --preview/--strict/--bed)
       "fits_bed": true/false/null,          # null unless --bed is set
+      "overhangs": [{"stl": "a.stl",        # surfaces over 45 deg from vertical, one entry
+                     "area_mm2": 0.0,       # per STL (after --preview/--strict/--bed).
+                     "regions": []}, ...],  # Largest region first. Never fails the run.
       "stdout": "...",
       "stderr": "...",
       "returncode": 0,                      # -1 on timeout / spawn failure
@@ -49,6 +52,48 @@ import os
 import subprocess
 import sys
 import time
+
+
+# On Windows, a model script that imports cadquery from pip wheels can crash
+# with an access violation after it has finished and exported its files: two
+# of cadquery's dependencies, casadi and nlopt, clash while the interpreter
+# tears down modules. The run then looks failed. Drop this once cadquery ships
+# a fix (https://github.com/CadQuery/cadquery/issues/1911).
+#
+# The bootstrap runs the script as __main__ and calls os._exit before that
+# teardown. Its atexit handler is registered first, so it runs last, after
+# threads have finished and the script's own handlers have run. It flushes
+# open files, which os._exit would drop.
+_WINDOWS_BOOTSTRAP = """
+import atexit, gc, io, os, runpy, sys
+code = 0
+
+@atexit.register
+def leave():
+    for obj in gc.get_objects():
+        if issubclass(type(obj), io.IOBase) and not obj.closed:
+            obj.flush()
+    os._exit(code)
+
+script = sys.argv[1]
+sys.argv = [script]
+sys.path[0] = os.path.dirname(script)
+try:
+    runpy.run_path(script, run_name='__main__')
+except SystemExit as e:
+    code = e.code if isinstance(e.code, int) else int(e.code is not None)
+    raise
+except BaseException:
+    code = 1
+    raise
+"""
+
+
+def _model_command(script_path, os_name=os.name):
+    """Command line that runs the model script (see _WINDOWS_BOOTSTRAP)."""
+    if os_name == "nt":
+        return [sys.executable, "-c", _WINDOWS_BOOTSTRAP, script_path]
+    return [sys.executable, script_path]
 
 
 def _sibling(path, suffix):
@@ -108,15 +153,15 @@ def _process_stls(stls, views, strict, want_preview, bed=None):
     A failure on one STL does not stop the others: every STL is loaded,
     measured and bed-checked, so one run reports every problem at once.
 
-    Returns a dict with previews, watertights, bboxes (lists), fits_bed
-    (bool or None, None when a part could not be measured) and error
+    Returns a dict with previews, watertights, bboxes, overhangs (lists),
+    fits_bed (bool or None, None when a part could not be measured) and error
     (str or None, all problems joined). The caller surfaces the error
     into result["stderr"].
     """
     import mesh_io  # trimesh + numpy only
 
     out = {"previews": [], "watertights": [], "bboxes": [],
-           "fits_bed": None, "error": None}
+           "overhangs": [], "fits_bed": None, "error": None}
     errors, misfits = [], []
     unmeasured = False
 
@@ -132,6 +177,7 @@ def _process_stls(stls, views, strict, want_preview, bed=None):
         out["watertights"].append(watertight)
         extents = tm.bounding_box.extents
         out["bboxes"].append([round(float(v), 2) for v in extents])
+        out["overhangs"].append({"stl": stl, **mesh_io.find_overhangs(tm)})
 
         if bed is not None:
             fits, msg = mesh_io.bed_fit(extents, bed)
@@ -216,6 +262,7 @@ def main():
         "watertight": None,
         "bboxes": [],
         "fits_bed": None,
+        "overhangs": [],
         "stdout": "",
         "stderr": "",
         "returncode": -1,
@@ -225,7 +272,7 @@ def main():
 
     try:
         proc = subprocess.run(
-            [sys.executable, script_path],
+            _model_command(script_path),
             capture_output=True,
             text=True,
             timeout=args.timeout,
@@ -270,6 +317,7 @@ def main():
         result["previews"] = processed["previews"]
         result["bboxes"] = processed["bboxes"]
         result["fits_bed"] = processed["fits_bed"]
+        result["overhangs"] = processed["overhangs"]
         if processed["watertights"]:
             result["watertight"] = all(processed["watertights"])
         if processed["error"]:
