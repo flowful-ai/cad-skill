@@ -75,7 +75,7 @@ def test_step_discovered(step_script):
 
 def test_preview_renders_png(good_script):
     rc, data = run(good_script, "--preview")
-    assert rc == 0
+    assert rc == 0, data["stderr"]
     assert len(data["previews"]) == 1
     assert os.path.exists(data["previews"][0])
     assert data["preview"].endswith("_preview.png")

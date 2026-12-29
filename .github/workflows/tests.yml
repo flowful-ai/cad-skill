@@ -33,13 +33,16 @@ jobs:
         run: |
           uv venv --python 3.12
           uv pip install -r requirements.txt pytest
-      # When this reports 0, the bootstrap in run_cadquery_model.py can go.
+      # When these all report 0, the bootstrap in run_cadquery_model.py can go.
       - name: Show whether cadquery still crashes at exit (cadquery#1911)
         if: runner.os == 'Windows'
+        shell: .venv\Scripts\python.exe {0}
         run: |
-          code=0
-          uv run --no-project python -c "import cadquery" || code=$?
-          echo "::notice::import cadquery exits with $code"
+          import subprocess, sys
+          export = "import cadquery as cq; cq.exporters.export(cq.Workplane().box(9, 9, 9), 'exit_check.stl')"
+          for code in ("import casadi, nlopt", "import cadquery", export):
+              exits = [hex(subprocess.run([sys.executable, "-c", code]).returncode & 0xFFFFFFFF) for _ in range(5)]
+              print(f"::notice::{code[:24]}: exit codes {exits}")
       - name: Run the tests
         run: uv run --no-project python -m pytest -v
       - name: Run an example through the wrapper
