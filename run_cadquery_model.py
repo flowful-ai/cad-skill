@@ -54,48 +54,6 @@ import sys
 import time
 
 
-# On Windows, a model script that imports cadquery from pip wheels can crash
-# with an access violation after it has finished and exported its files: two
-# of cadquery's dependencies, casadi and nlopt, clash while the interpreter
-# tears down modules. The run then looks failed. Drop this once cadquery ships
-# a fix (https://github.com/CadQuery/cadquery/issues/1911).
-#
-# The bootstrap runs the script as __main__ and calls os._exit before that
-# teardown. Its atexit handler is registered first, so it runs last, after
-# threads have finished and the script's own handlers have run. It flushes
-# open files, which os._exit would drop.
-_WINDOWS_BOOTSTRAP = """
-import atexit, gc, io, os, runpy, sys
-code = 0
-
-@atexit.register
-def leave():
-    for obj in gc.get_objects():
-        if issubclass(type(obj), io.IOBase) and not obj.closed:
-            obj.flush()
-    os._exit(code)
-
-script = sys.argv[1]
-sys.argv = [script]
-sys.path[0] = os.path.dirname(script)
-try:
-    runpy.run_path(script, run_name='__main__')
-except SystemExit as e:
-    code = e.code if isinstance(e.code, int) else int(e.code is not None)
-    raise
-except BaseException:
-    code = 1
-    raise
-"""
-
-
-def _model_command(script_path, os_name=os.name):
-    """Command line that runs the model script (see _WINDOWS_BOOTSTRAP)."""
-    if os_name == "nt":
-        return [sys.executable, "-c", _WINDOWS_BOOTSTRAP, script_path]
-    return [sys.executable, script_path]
-
-
 def _sibling(path, suffix):
     return os.path.splitext(path)[0] + suffix
 
@@ -272,7 +230,7 @@ def main():
 
     try:
         proc = subprocess.run(
-            _model_command(script_path),
+            [sys.executable, script_path],
             capture_output=True,
             text=True,
             timeout=args.timeout,
