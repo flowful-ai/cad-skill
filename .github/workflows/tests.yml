@@ -36,13 +36,14 @@ jobs:
       # When these all report 0, the bootstrap in run_cadquery_model.py can go.
       - name: Show whether cadquery still crashes at exit (cadquery#1911)
         if: runner.os == 'Windows'
-        shell: .venv\Scripts\python.exe {0}
         run: |
+          uv run --no-project python - <<'EOF'
           import subprocess, sys
           export = "import cadquery as cq; cq.exporters.export(cq.Workplane().box(9, 9, 9), 'exit_check.stl')"
           for code in ("import casadi, nlopt", "import cadquery", export):
               exits = [hex(subprocess.run([sys.executable, "-c", code]).returncode & 0xFFFFFFFF) for _ in range(5)]
               print(f"::notice::{code[:24]}: exit codes {exits}")
+          EOF
       - name: Run the tests
         run: uv run --no-project python -m pytest -v
       - name: Run an example through the wrapper
