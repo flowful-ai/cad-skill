@@ -33,17 +33,26 @@ jobs:
         run: |
           uv venv --python 3.12
           uv pip install -r requirements.txt pytest
-      # When these all report 0, the bootstrap in run_cadquery_model.py can go.
-      - name: Show whether cadquery still crashes at exit (cadquery#1911)
+      # Temporary: find out which casadi versions crash at exit (cadquery#1911).
+      - name: Compare casadi versions
         if: runner.os == 'Windows'
         run: |
-          uv run --no-project python - <<'EOF'
-          import subprocess, sys
-          export = "import cadquery as cq; cq.exporters.export(cq.Workplane().box(9, 9, 9), 'exit_check.stl')"
-          for code in ("import casadi, nlopt", "import cadquery", export):
-              exits = [hex(subprocess.run([sys.executable, "-c", code]).returncode & 0xFFFFFFFF) for _ in range(5)]
-              print(f"::notice::{code[:24]}: exit codes {exits}")
+          cat > "$RUNNER_TEMP/exits.py" <<'EOF'
+          import os, subprocess, sys
+          sys.path.insert(0, os.getcwd())
+          from run_cadquery_model import _model_command
+          model = os.path.join(os.environ["RUNNER_TEMP"], "model.py")
+          for body in ("import casadi, nlopt", "import cadquery"):
+              open(model, "w").write(body)
+              for os_name in ("posix", "nt"):
+                  exits = [hex(subprocess.run(_model_command(model, os_name)).returncode & 0xFFFFFFFF) for _ in range(4)]
+                  print(f"::notice::casadi {sys.argv[1]}, {body}, {'direct' if os_name == 'posix' else 'bootstrap'}: {exits}")
           EOF
+          for v in 3.7.2 3.8.0 3.8.1 3.8.2; do
+            uv pip install -q "casadi==$v" || continue
+            uv run --no-project python "$RUNNER_TEMP/exits.py" $v
+          done
+          uv pip install -q -r requirements.txt --upgrade
       - name: Run the tests
         run: uv run --no-project python -m pytest -v
       - name: Run an example through the wrapper
