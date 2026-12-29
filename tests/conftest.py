@@ -1,3 +1,4 @@
+import atexit
 import os
 import subprocess
 import sys
@@ -6,6 +7,22 @@ import pytest
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
+
+from run_cadquery_model import _model_command
+
+if os.name == "nt":
+    # Some tests import cadquery into pytest itself, which then crashes at
+    # exit like any model script (see _WINDOWS_BOOTSTRAP).
+    _exit_status = [1]
+
+    @atexit.register
+    def _leave():
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(_exit_status[0])
+
+    def pytest_sessionfinish(exitstatus):
+        _exit_status[0] = int(exitstatus)
 
 
 @pytest.fixture
@@ -19,7 +36,7 @@ def tmp_stl(tmp_path):
         f"cq.exporters.export(r, {str(stl)!r},"
         " tolerance=0.01, angularTolerance=0.1)\n"
     )
-    subprocess.run([sys.executable, str(script)], check=True, cwd=str(tmp_path))
+    subprocess.run(_model_command(str(script)), check=True, cwd=str(tmp_path))
     return stl
 
 
