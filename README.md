@@ -1,6 +1,6 @@
 # CAD Skill for Claude Code
 
-[![Tests](https://github.com/flowful-ai/cad-skill/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/flowful-ai/cad-skill/actions/workflows/tests.yml) [![Python 3.10-3.12](https://img.shields.io/badge/python-3.10--3.12-3776AB?logo=python&logoColor=white)](#installation) [![Built with CadQuery](https://img.shields.io/badge/built%20with-CadQuery-2b6cb0)](https://cadquery.readthedocs.io/) [![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-orange)](LICENSE) [![Models on MakerWorld](https://img.shields.io/badge/MakerWorld-models-00ae42)](https://makerworld.com/en/@sercanto)
+[![Tests](https://github.com/flowful-ai/cad-skill/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/flowful-ai/cad-skill/actions/workflows/tests.yml) [![Python 3.11-3.14](https://img.shields.io/badge/python-3.11--3.14-3776AB?logo=python&logoColor=white)](#installation) [![Built with CadQuery](https://img.shields.io/badge/built%20with-CadQuery-2b6cb0)](https://cadquery.readthedocs.io/) [![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-orange)](LICENSE) [![Models on MakerWorld](https://img.shields.io/badge/MakerWorld-models-00ae42)](https://makerworld.com/en/@sercanto)
 
 Describe a part to [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and get a 3D-printable model, checked before it reaches your slicer. You also get the source: a short [CadQuery](https://cadquery.readthedocs.io/) script with every dimension named at the top, so you can edit it, version it and run it again.
 
@@ -25,7 +25,7 @@ uv pip install -r requirements.txt
 <details>
 <summary>Without uv</summary>
 
-CadQuery needs Python 3.10, 3.11 or 3.12. Its geometry kernel has no wheels for 3.13 and later. With one of those installed, replace the last two lines with:
+CadQuery needs Python 3.11 to 3.14. With one of those installed, replace the last two lines with these, using your version:
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate

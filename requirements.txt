@@ -1,7 +1,7 @@
-# Requires Python 3.10-3.12 (CadQuery's OCC kernel lacks 3.13+ wheels).
+# Requires Python 3.11-3.14.
 # Pinned to the versions this skill was last tested against; bump
 # deliberately and re-run all example scripts + previews if you upgrade.
-cadquery>=2.6.1,<3
+cadquery>=2.8,<3
 # Pulled in by cadquery. On Windows, 3.8.0 crashes Python at exit, after the
 # model has exported, so a good run looks failed (CadQuery/cadquery#1911).
 casadi>=3.8.1,<4
