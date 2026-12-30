@@ -120,7 +120,7 @@ assert abs(bb.xlen - expected_width) < 0.1, f"Width mismatch: {bb.xlen} vs {expe
 
 ### Mating Parts
 
-For lids, joints, segments or anything that fits into another printed part, check the fit in the script with `mating.check_mating`: build both parts, move one to its assembled position, and it asserts they don't intersect there, then that a shift of the clearance plus 0.1mm along each listed axis does intersect, which proves the joint actually locates. See "Multi-Part Models" in `SKILL.md`.
+For lids, joints, segments or anything that fits into another printed part, check the fit in the script with `mating.check_mating`: build both parts, move one to its assembled position, and it asserts they don't intersect there, then that a shift of the clearance plus 0.1mm along each listed axis does intersect, which proves the joint actually locates. For lids that tilt in, threads and hinges, run `mating.check_motion` as well. See "Multi-Part Models" in `SKILL.md`.
 
 ### Assemblies
 
@@ -131,7 +131,7 @@ When the script calls `export_assembly`, view both sheets after `--preview`.
 - Can each part travel along its explode direction, or does something block it during assembly?
 
 `*_sections_preview.png` shows cut material in the full color of its part, and what lies behind it in a pale one:
-- **Red** means two parts overlap: fix the dimensions. The line under the panels says whether there is any, and how small an overlap these images can miss. Only `check_mating` rules out the smaller ones.
+- **Red** means two parts overlap: fix the dimensions, or cut the screw out of the wall it is driven into. The line under the panels says whether there is any, and how small an overlap these images can miss. Only `check_mating` rules out the smaller ones.
 - Is there a visible gap where a clearance was planned? At 100mm across, 0.3mm is about 2 pixels. Measure smaller ones in the viewer page.
 - Are walls, floors and screw bosses as thick as intended, all the way round?
 - Do screws reach their boss, with room below the tip?
@@ -144,9 +144,9 @@ If a joint is in none of the panels, add a plane through it to `sections`.
 Non-watertight meshes are the most common cause of slicing failures. Always verify:
 
 ```python
-import trimesh
+from mesh_io import load_mesh  # run from the skill's directory
 
-tm = trimesh.load("model.stl", force="mesh")
+tm = load_mesh("model.stl")
 if tm.is_watertight:
     print("Mesh is watertight (good)")
 else:
@@ -154,7 +154,7 @@ else:
     # Common causes: unclosed shells, boolean artifacts, zero-thickness faces
 ```
 
-Note: `preview.py` checks watertight status automatically when generating previews.
+`preview.py` and `run_cadquery_model.py` do this check for you. Like slicers, `load_mesh` ignores the zero-area triangles that CadQuery leaves at some corners. Plain `trimesh.load` keeps them and can call the same good file open.
 
 ---
 
@@ -171,8 +171,10 @@ Note: `preview.py` checks watertight status automatically when generating previe
 
 The part is measured as exported, with its lowest point on the bed, so export it in the print orientation. Each region has its bounding box in model coordinates, to trace it back to the feature that made it. Only the five largest are listed; `area_mm2` adds up all of them. Regions under 1mm² are ignored.
 
+**A region as large as the floor, at z=0**: the part does not stand on its floor. Something reaches below it, often a gusset or a chamfer by 0.1mm. Fix that first, the rest of the list is wrong until then.
+
 An overhang never fails the run, because some are fine. Decide for each region:
-- **Bridge**: a flat ceiling held on two opposite sides, less than 20mm between them, prints without support. The gaps between Gridfinity feet show up this way.
+- **Bridge**: a flat ceiling held on two opposite sides, less than 20mm between them, prints without support. The list does not say what holds a region, so look at the preview: held on one side only, it starts in mid-air. The gaps between Gridfinity feet show up this way.
 - **Small round hole through a wall** (up to about 8mm across): the curved top holds itself. For larger ones use a teardrop.
 - **Anything else**: rotate the part, or replace the ceiling with a 45 degree chamfer. If neither works, recommend supports at delivery.
 

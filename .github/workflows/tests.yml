@@ -44,3 +44,7 @@ jobs:
         run: |
           uv run --no-project python run_cadquery_model.py examples/desk_cable_tray.py --strict --bed a1
           uv run --no-project python render_assembly.py examples/desk_cable_tray.assembly.json --html-only
+      - name: Run the joint examples
+        run: |
+          uv run --no-project python run_cadquery_model.py examples/snap_lid_box.py --strict --bed a1
+          uv run --no-project python run_cadquery_model.py examples/screw_jar.py --strict --bed a1

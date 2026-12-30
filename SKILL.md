@@ -58,6 +58,10 @@ When designing objects that interface with real products (phones, chargers, PCBs
    ```
 4. When in doubt, add 0.3-0.5mm clearance to external dimensions
 
+**Good sources:** the maker's mechanical drawing (often a PDF), then open-source CAD libraries such as NopSCADlib for boards and connectors. For a cable opening, fit the plastic body of the plug, not just its metal tip.
+
+**When nothing is published:** take the largest value the sources allow, add margin, make it a named parameter with a comment that says it is an estimate, and tell the user which dimension to measure before printing.
+
 This is especially important for: phone cases/stands, charger mounts, PCB enclosures, cable management, adapter fittings, and anything that clips onto or wraps around an existing product.
 
 ### Measuring from photos
@@ -116,14 +120,14 @@ Build the model in phases. At each phase, export an STL, render a preview, self-
 ```bash
 python3 run_cadquery_model.py model.py --preview --strict --bed a1
 ```
-This executes `model.py`, finds the STL it wrote, renders the multi-view preview, and emits a JSON result with `success`, `stdout`, `stderr`, `stl`, `preview`, `watertight`, `bboxes` (measured X/Y/Z of each STL, in mm), `overhangs` (surfaces of each STL that may need support, with their position), `assemblies` (see Multi-Part Models) and `fits_bed`. With `--strict`, a non-watertight mesh is a hard failure. With `--bed`, a part that does not fit the build volume (90° rotation allowed, 5mm kept free per side) is a hard failure; it takes a printer name (`a1`, `a1mini`, `p1s`, `x1c`, `h2d`, `mk4`, `mini`, `core1`, `ender3`, `k1`, full list in `mesh_io.PRINTER_BEDS`) or `WxDxH` in mm. Use this as the default loop: if `success` is false, read the `stderr` field to fix the CadQuery script, then re-run. Compare `bboxes` with the dimensions you meant to build, and check each region in `overhangs` against "Overhang Detection" in `design-review.md`.
+This executes `model.py`, finds the STL it wrote, renders the multi-view preview, and emits a JSON result with `success`, `stdout`, `stderr`, `stl`, `preview`, `viewers`, `watertight`, `bboxes` (measured X/Y/Z of each STL, in mm), `overhangs` (surfaces of each STL that may need support, with their position), `assemblies` (see Multi-Part Models) and `fits_bed`. With `--strict`, a non-watertight mesh is a hard failure. With `--bed`, a part that does not fit the build volume (90° rotation allowed, 5mm kept free per side) is a hard failure; it takes a printer name (`a1`, `a1mini`, `p1s`, `x1c`, `h2d`, `mk4`, `mini`, `core1`, `ender3`, `k1`, full list in `mesh_io.PRINTER_BEDS`) or `WxDxH` in mm. Use this as the default loop: if `success` is false, read the `stderr` field to fix the CadQuery script, then re-run. Compare `bboxes` with the dimensions you meant to build, and check each region in `overhangs` against "Overhang Detection" in `design-review.md`.
 
 **Rendering only (when the STL already exists):**
 ```bash
 python3 preview.py model.stl preview.png --views multi
 ```
 
-Then view the preview image, self-review it against the checklist in `design-review.md`, and fix any issues you spot **before** showing it to the user.
+The images are for you to check, the page in `viewers` is for the user: one HTML file per model that opens offline in a browser, to orbit, cut and measure. View the preview image, self-review it against the checklist in `design-review.md`, and fix any issues you spot **before** showing it to the user.
 
 ---
 
@@ -155,7 +159,7 @@ Apply finishing touches: fillets, chamfers, edge cleanup. Do a full printability
 2. Export final STL and render preview
 3. **Full self-review** using the complete checklist from `design-review.md`: visual inspection, dimensional verification, printability analysis
 4. Fix any issues found, re-export if needed
-5. **Deliver to the user**: final STL + preview image + print recommendations (orientation, supports, infill, material notes)
+5. **Deliver to the user**: final STL + preview image + viewer page + print recommendations (orientation, supports, infill, material notes)
 
 ---
 
@@ -210,7 +214,7 @@ wall = 2.0          # mm - wall thickness (min 1.2 for FDM)
 corner_r = 2.0      # mm - corner fillet radius
 
 # Tolerances
-fit_clearance = 0.3 # mm - clearance for press-fit (adjust per printer)
+fit_clearance = 0.3 # mm - gap per side between parts (adjust per printer)
 
 # ============================================================
 # MODEL
@@ -246,8 +250,8 @@ Key FDM design defaults:
 |----------|---------|-------------|
 | Wall thickness | 1.2mm | 2.0mm |
 | Layer height | 0.08mm | 0.2mm |
-| Hole clearance | 0.2mm | 0.3mm |
-| Press-fit interference | 0.1mm | 0.15mm |
+| Clearance, per side | 0.2mm | 0.3mm |
+| Press-fit interference, on the diameter | 0.1mm | 0.15mm |
 | Min feature size | 0.4mm (nozzle) | 0.8mm |
 | Fillet radius (bottom) | 0.5mm | 1.0mm |
 | Bridge span | - | < 20mm unsupported |
@@ -261,6 +265,7 @@ Key FDM design defaults:
 - Avoid supports when possible by designing around overhangs
 - Add chamfers to bottom edges instead of fillets (fillets need supports)
 - Comment the intended print orientation in the script
+- Point the front of the object towards Y-. The previews look from there, and "Front" and "Isometric" show the back otherwise
 
 ### CadQuery Patterns
 
@@ -287,16 +292,10 @@ result = outer.cut(inner)
 .pushPoints([(x, y)])
 .circle(boss_od / 2).extrude(boss_h)
 .pushPoints([(x, y)])
-.hole(screw_d + fit_clearance)
+.hole(screw_d + fit_clearance)  # on the diameter: enough for a screw
 ```
 
-**Snap-fit clip:**
-```python
-# Cantilever beam with overhang hook
-.workplane(offset=wall)
-.moveTo(x, y).rect(clip_w, clip_l).extrude(clip_h)
-# Add hook at tip with a small overhang (< 45 deg)
-```
+**Snap-fits, screw threads, hinges:** read `joints.md` first. It has the clearances, the strain limits, the bundled `threads.py`, and what breaks in print.
 
 **Ventilation grid:**
 ```python
@@ -328,11 +327,12 @@ Other patterns: mounting brackets, cable routing channels, text/labels (`.text()
   Only reach for `.shell()` when the body is a single simple primitive (one `.box()` or `.cylinder()`) with a uniform wall thickness on all sides. If in doubt, use boolean subtraction.
 - **Build order: fillet → cut, not cut → fillet**. Apply fillets while the geometry is still a clean primitive. Once you have cut holes/slots/pockets into a body, filleting the resulting edges often fails or produces bad geometry. Same rule for chamfers.
 - **Fillet failures**: Apply fillets from largest to smallest radius. **Do not wrap fillets in `try/except` to silently shrink the radius.** A fillet failure means the geometry or the radius is wrong; find the root cause (too-large radius, wall thinner than radius, adjacent faces that the fillet would degenerate) and fix that.
+- **Silently invalid solids**: a chamfer as large as the fillet next to it (1mm fillet, 2mm chamfer) can return a broken solid without an error, and a later cut can then delete the whole part. Keep the chamfer smaller than the fillet. End each part with `assert part.val().isValid() and part.solids().size() == 1`, which also catches loose pieces.
 - **Zero-thickness geometry**: Ensure boolean operations don't create infinitely thin walls. Add a small epsilon (0.01mm) when cutting bodies that are meant to pass just through a surface.
 - **Coordinate system**: CadQuery centers geometry at origin by default. Use `centered=(True, True, False)` on `.box()` to place the bottom at Z=0 so `.faces("<Z")` is always the print bed.
 - **Hole direction**: `.hole()` cuts through the entire part by default. Use `.cboreHole()` or `.cskHole()` for counterbore/countersink.
 - **Taper direction**: In `.extrude(taper=angle)`, a **positive** taper angle narrows the shape (draft inward), **negative** flares it outward. This is opposite to what many people expect.
-- **Loft is fragile**: `.loft()` fails on many cross-section combinations. Prefer `.extrude(taper=angle)` when transitioning between a shape and a scaled version of itself. Only use `.loft()` when you need to transition between genuinely different profiles (e.g., circle to rectangle).
+- **Loft is fragile**: `.loft()` fails on many cross-section combinations. Prefer `.extrude(taper=angle)` when transitioning between a shape and a scaled version of itself. Only use `.loft()` when you need to transition between genuinely different profiles (e.g., circle to rectangle), or to flare a polygon outward, such as the lead-in of a hex socket: a negative taper rounds its corners.
 - **Export errors / non-watertight STL**: If export fails or the preview reports a non-watertight mesh, the geometry is invalid (usually self-intersecting booleans or zero-thickness faces). Fix the cause, don't paper over it. Run `python3 preview.py model.stl --strict` to fail loudly on non-watertight output.
 
 ## Export
@@ -375,6 +375,16 @@ check_mating(box, lid.translate((0, 0, box_h)), clearance=fit_clearance,
 
 List only the axes the joint itself must hold. Leave out an axis that screws, glue or gravity take care of.
 
+This tests the assembled position and small straight shifts from it. It cannot tell whether the lid can get there. When a part has to slide past something, turn, tilt or swing, also run it through the movement:
+
+```python
+from mating import check_motion
+
+# The lid without its clips, which have to bend: slides in from 6mm above.
+check_motion(box, lid_without_clips, lambda p, z: p.translate((0, 0, z)),
+             steps=range(0, 7))
+```
+
 **Show the parts together.** For any model with two or more parts, also copy the bundled `assembly.py` next to the script and declare the assembled position with `cq.Assembly`:
 
 ```python
@@ -389,17 +399,17 @@ export_assembly(asm, "sensor_box.assembly.json",
                 sections=[("x", 0), ("y", screw_y)])
 ```
 
-- Include bought parts (PCB, screws, magnets, the phone) as simple solids, so you can see that they fit. They need no STL.
-- `explode` is how far each part moves, in mm, in the direction it comes off. Without it parts spread from the middle, which suits a stack but pulls screws out sideways.
+- Include bought parts (PCB, screws, magnets, the phone) as simple solids, so you can see that they fit. They need no STL. Cut a screw out of the wall or desk it goes into, or the overlap shows red.
+- `explode` is how far each part moves, in mm, in the direction it comes off. Without it parts spread from the middle, which suits a stack but pulls screws out sideways. Lift contents out of their container too, or its walls hide them.
 - `sections` are the planes worth checking: through each joint, screw boss and clip. Without it, the middle of each axis.
 
 With `--preview`, each entry of `assemblies` in the JSON then has:
 - `exploded` and `sections`: two PNG sheets. **View both** and check them against "Assemblies" in `design-review.md`.
-- `viewer`: one HTML file that opens offline in a browser, with orbit, explode, section and measure. **Give it to the user** with the previews, and suggest what to look at ("drag the X section to see the clip").
+- `viewer`: the page for the user, here with all parts in place and an explode slider. **Give it to the user** with the previews, and suggest what to look at ("drag the X section to see the clip").
 
-To cut somewhere else without editing the script: `python3 render_assembly.py sensor_box.assembly.json --section x=12.5`.
+To cut somewhere else without editing the script: `python3 render_assembly.py sensor_box.assembly.json --section x=12.5`. It writes a PNG of its own and leaves the other files alone.
 
-The sections only show the planes you cut. `check_mating` tests the whole volume, so keep using both.
+The sections only show the planes you cut. `check_mating` tests the whole volume of the assembled position, so keep using both.
 
 ### Parts larger than the bed
 
@@ -483,6 +493,7 @@ Before delivering a model, verify:
 - [ ] **Preview shows correct shape, features, and proportions**
 - [ ] **Bounding box dimensions match requirements** (`bboxes` in the wrapper JSON)
 - [ ] Every part fits the user's printer (`--bed` passed)
-- [ ] Mating parts checked for collision and capture (multi-part only)
-- [ ] Exploded and section sheets inspected, viewer page delivered (multi-part only)
-- [ ] Both STL and preview PNG delivered to user
+- [ ] Every part is one valid solid (`isValid()`, `solids().size() == 1`)
+- [ ] Mating parts checked for collision and capture, and moving ones with `check_motion` (multi-part only)
+- [ ] Exploded and section sheets inspected (multi-part only)
+- [ ] STL, preview PNG and viewer page delivered to user

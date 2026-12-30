@@ -8,6 +8,9 @@ assembled position, then:
     check_mating(box, lid.translate((0, 0, box_h)), clearance=0.3,
                  axes=("x", "y"))
 
+That covers the assembled position only. To find out whether the parts can
+get there, or a hinge can turn, use check_motion.
+
 Vendored like gridfinity.py: copy it next to the model script.
 """
 
@@ -52,3 +55,22 @@ def check_mating(fixed, moving, clearance, axes=("x", "y"), probe=0.1,
                     "will rattle or fall apart"
                 )
     return nominal
+
+
+def check_motion(fixed, moving, pose, steps, tol=1e-2):
+    """Raise MatingError if `moving` hits `fixed` anywhere along a movement.
+
+    `pose(moving, step)` returns the part moved for one value of `steps`:
+    an angle, a height, a number of turns. For a hinge along X:
+
+        check_motion(box, lid, lambda p, deg: p.rotate(
+            (0, y, z), (1, y, z), deg), steps=range(0, 181, 15))
+
+    Only the listed steps are tested, so space them closer than the smallest
+    feature that could catch. `tol` is the volume in mm^3 to let pass. For a
+    clip, which has to bend on its way in, cut the hook off `moving` first.
+    """
+    for step in steps:
+        hit = overlap(fixed, pose(moving, step))
+        if hit > tol:
+            raise MatingError(f"parts collide at step {step} ({hit:.2f} mm3)")

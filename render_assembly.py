@@ -12,7 +12,8 @@ Usage:
     python3 render_assembly.py model.assembly.json --html-only   # no OpenGL needed
 
 `run_cadquery_model.py --preview` does this for every assembly a script
-writes. The page is a single file with three.js inlined, so it opens offline.
+writes, and makes the page for models without one straight from their STL.
+The page is a single file with three.js inlined, so it opens offline.
 """
 import argparse
 import base64
@@ -26,7 +27,7 @@ import sys
 import numpy as np
 import trimesh
 
-from assembly import SUFFIX
+from assembly import PALETTE, SUFFIX
 from mesh_io import clean_mesh
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,6 +37,14 @@ THREE = os.path.join(HERE, "vendor", "three")
 def load_assembly(path):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
+
+
+def single_part(tm, title):
+    """The data of an assembly with one part, from a mesh, for write_html."""
+    return {"title": title, "sections": [], "parts": [{
+        "name": title, "color": PALETTE[0], "offset": [0, 0, 0],
+        "positions": base64.b64encode(tm.vertices.astype("<f4").tobytes()).decode(),
+        "indices": base64.b64encode(tm.faces.astype("<u4").tobytes()).decode()}]}
 
 
 def part_meshes(data):
@@ -101,31 +110,40 @@ def _bounds(meshes):
 
 
 def _sheet(data, meshes, panels, output_path, note=None):
-    """Lay out [(caption, image)] in a row, above the numbered part list."""
+    """Lay out [(caption, image)] above the numbered part list.
+
+    At most three to a row: a wider sheet is scaled down when Claude opens
+    it, until small gaps disappear.
+    """
     import preview
     from PIL import Image, ImageDraw
     gap, header, row = 6, 80, 30
-    width = PANEL * len(panels) + gap * (len(panels) - 1)
+    columns = 2 if len(panels) == 4 else min(len(panels), 3)
+    lines = -(-len(panels) // columns)
+    width = PANEL * columns + gap * (columns - 1)
+    line_h = PANEL + 40                          # a panel and the next caption
+    bottom = header + line_h * (lines - 1) + PANEL
     canvas = Image.new(
-        "RGB", (width, header + PANEL + 20 + row * len(meshes)), "white")
+        "RGB", (width, bottom + 20 + row * len(meshes)), "white")
     draw = ImageDraw.Draw(canvas)
     font = preview.get_font(20)
     draw.text((width // 2, 10), data["title"], fill="black",
               font=preview.get_font(26), anchor="mt")
     for i, (caption, image) in enumerate(panels):
-        x = i * (PANEL + gap)
-        canvas.paste(image, (x, header))
-        draw.text((x + PANEL // 2, header - 14), caption, fill="#444444",
+        x = i % columns * (PANEL + gap)
+        y = header + i // columns * line_h
+        canvas.paste(image, (x, y))
+        draw.text((x + PANEL // 2, y - 14), caption, fill="#444444",
                   font=font, anchor="ms")
     for i, (part, tm) in enumerate(zip(data["parts"], meshes)):
-        y = header + PANEL + 12 + row * i
+        y = bottom + 12 + row * i
         draw.rectangle((16, y, 36, y + 20), fill=part["color"])
         size = " x ".join(f"{v:.1f}" for v in tm.extents)
         draw.text((48, y + 10), f"{i + 1}  {part['name']}  ({size} mm)",
                   fill="#333333", font=font, anchor="lm")
     if note:
         text, color = note
-        draw.text((width - 16, header + PANEL + 22), text, fill=color,
+        draw.text((width - 16, bottom + 22), text, fill=color,
                   font=font, anchor="rm")
     canvas.save(output_path)
     return output_path
@@ -307,17 +325,23 @@ def main():
     parser.add_argument("assembly", help="File written by assembly.export_assembly")
     parser.add_argument("--section", action="append", type=_parse_section,
                         metavar="AXIS=MM",
-                        help="Cut here instead of at the planes in the file "
+                        help="Only cut here, to a PNG of its own "
                              "(repeatable), e.g. x=205")
     parser.add_argument("--html-only", action="store_true",
                         help="Skip the PNG sheets, which need OpenGL")
     args = parser.parse_args()
+    if args.section and args.html_only:
+        parser.error("--section makes a PNG, which --html-only skips")
 
     try:
         data = load_assembly(args.assembly)
+        paths = output_paths(args.assembly)
         if args.section:
             data["sections"] = args.section
-        paths = output_paths(args.assembly)
+            planes = "_".join(f"{axis}{mm:g}" for axis, mm in args.section)
+            print(render_sections(data, paths["sections"].replace(
+                "_sections_preview.png", f"_section_{planes}_preview.png")))
+            return
         print(write_html(data, paths["viewer"]))
         if not args.html_only:
             print(render_exploded(data, paths["exploded"]))
