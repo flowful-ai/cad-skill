@@ -29,6 +29,9 @@ Emits a single JSON object to stdout (key order matches the emitted JSON):
       "watertight": true/false/null,        # true only if ALL meshes are watertight
       "bboxes": [[x, y, z], ...],           # mm, one per STL (after --preview/--strict/--bed)
       "fits_bed": true/false/null,          # null unless --bed is set
+      "overhangs": [{"stl": "a.stl",        # surfaces over 45 deg from vertical, one entry
+                     "area_mm2": 0.0,       # per STL (after --preview/--strict/--bed).
+                     "regions": []}, ...],  # Largest region first. Never fails the run.
       "stdout": "...",
       "stderr": "...",
       "returncode": 0,                      # -1 on timeout / spawn failure
@@ -108,15 +111,15 @@ def _process_stls(stls, views, strict, want_preview, bed=None):
     A failure on one STL does not stop the others: every STL is loaded,
     measured and bed-checked, so one run reports every problem at once.
 
-    Returns a dict with previews, watertights, bboxes (lists), fits_bed
-    (bool or None, None when a part could not be measured) and error
+    Returns a dict with previews, watertights, bboxes, overhangs (lists),
+    fits_bed (bool or None, None when a part could not be measured) and error
     (str or None, all problems joined). The caller surfaces the error
     into result["stderr"].
     """
     import mesh_io  # trimesh + numpy only
 
     out = {"previews": [], "watertights": [], "bboxes": [],
-           "fits_bed": None, "error": None}
+           "overhangs": [], "fits_bed": None, "error": None}
     errors, misfits = [], []
     unmeasured = False
 
@@ -132,6 +135,7 @@ def _process_stls(stls, views, strict, want_preview, bed=None):
         out["watertights"].append(watertight)
         extents = tm.bounding_box.extents
         out["bboxes"].append([round(float(v), 2) for v in extents])
+        out["overhangs"].append({"stl": stl, **mesh_io.find_overhangs(tm)})
 
         if bed is not None:
             fits, msg = mesh_io.bed_fit(extents, bed)
@@ -216,6 +220,7 @@ def main():
         "watertight": None,
         "bboxes": [],
         "fits_bed": None,
+        "overhangs": [],
         "stdout": "",
         "stderr": "",
         "returncode": -1,
@@ -270,6 +275,7 @@ def main():
         result["previews"] = processed["previews"]
         result["bboxes"] = processed["bboxes"]
         result["fits_bed"] = processed["fits_bed"]
+        result["overhangs"] = processed["overhangs"]
         if processed["watertights"]:
             result["watertight"] = all(processed["watertights"])
         if processed["error"]:

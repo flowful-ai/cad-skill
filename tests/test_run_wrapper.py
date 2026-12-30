@@ -56,7 +56,7 @@ def test_json_shape_keys(good_script):
     expected = {
         "success", "script", "stls", "stl", "previews", "preview",
         "threemfs", "threemf", "steps", "step", "watertight",
-        "bboxes", "fits_bed", "stdout", "stderr", "returncode",
+        "bboxes", "fits_bed", "overhangs", "stdout", "stderr", "returncode",
     }
     assert expected.issubset(data.keys())
 
@@ -73,7 +73,9 @@ def test_step_discovered(step_script):
 
 def test_preview_renders_png(good_script):
     rc, data = run(good_script, "--preview")
-    assert rc == 0
+    if os.name == "nt" and "OpenGL 2.0 is required" in data["stderr"]:
+        pytest.skip("no GPU driver, as on GitHub's Windows runners")
+    assert rc == 0, data["stderr"]
     assert len(data["previews"]) == 1
     assert os.path.exists(data["previews"][0])
     assert data["preview"].endswith("_preview.png")
@@ -134,3 +136,10 @@ def test_strict_and_bed_report_both_problems(tmp_path):
     assert data["fits_bed"] is False
     assert "not watertight" in data["stderr"]
     assert "Does not fit the bed" in data["stderr"]
+
+
+def test_overhangs_reported_per_stl(good_script):
+    rc, data = run(good_script, "--strict")
+    assert rc == 0
+    assert data["overhangs"] == [
+        {"stl": data["stl"], "area_mm2": 0, "regions": []}]
