@@ -101,9 +101,9 @@ The story behind the skill: [I Taught Claude to Design 3D-Printable Parts. Here'
 | `vendor/three/` | [three.js](https://threejs.org/) (MIT), inlined in every viewer page. |
 | `outline_from_scan.py` | Extracts a pocket outline from a 3D scan of an object (align, scale, slice, union), ready for `add_polygon_pocket`. |
 | `examples/` | Example model scripts: Gridfinity bins (D110 cradle, MX Master 3 diagonal bin), cat flap cover plate, segmented desk cable tray. |
-| `preview.py` | Headless STL to 6-view PNG renderer (trimesh + pyrender). Use `--strict` to fail on non-watertight meshes. |
+| `preview.py` | Headless STL to 6-view PNG renderer (trimesh + VTK). Use `--strict` to fail on non-watertight meshes. |
 | `run_cadquery_model.py` | Subprocess wrapper that runs a CadQuery script, captures errors, optionally renders the preview, checks each part against the printer's build volume (`--bed a1`), reports overhangs that may need support, renders assemblies, and emits a JSON result so Claude can self-correct in a loop. |
-| `mesh_io.py` | STL loading with validation (no pyrender dependency). Used by the wrapper and converter. |
+| `mesh_io.py` | STL loading with validation (no VTK dependency). Used by the wrapper and converter. |
 | `stl_to_3mf.py` | Standalone STL to 3MF converter for Bambu Studio / PrusaSlicer. |
 | `design-review.md` | Visual inspection checklist and printability analysis |
 | `requirements.txt` | Pinned dependency versions |

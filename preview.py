@@ -9,7 +9,7 @@ Usage:
     python3 preview.py model.stl --resolution 800     # higher-res per view
 
 Dependencies:
-    pip install trimesh pyrender Pillow
+    pip install trimesh vtk Pillow
 """
 import sys
 import os
@@ -17,18 +17,23 @@ import argparse
 import math
 import numpy as np
 
-# Pyrender needs an OpenGL context for offscreen rendering.
-# On Linux set PYOPENGL_PLATFORM=egl (GPU) or osmesa (CPU) before import.
-# On macOS the default CGL/pyglet backend works — do NOT set egl/osmesa.
-import platform as _plat
-if _plat.system() == "Linux" and "PYOPENGL_PLATFORM" not in os.environ:
-    os.environ["PYOPENGL_PLATFORM"] = "egl"
-
 import trimesh
-import pyrender
 from PIL import Image, ImageDraw, ImageFont
+import vtkmodules.vtkRenderingOpenGL2  # noqa: F401  registers the OpenGL backend
+from vtkmodules.util.numpy_support import numpy_to_vtk, numpy_to_vtkIdTypeArray, vtk_to_numpy
+from vtkmodules.vtkCommonCore import vtkObject, vtkPoints
+from vtkmodules.vtkCommonDataModel import vtkCellArray, vtkPolyData
+from vtkmodules.vtkFiltersCore import vtkPolyDataNormals
+from vtkmodules.vtkFiltersHybrid import vtkPolyDataSilhouette
+from vtkmodules.vtkRenderingCore import (
+    vtkActor, vtkLight, vtkPolyDataMapper, vtkRenderer, vtkRenderWindow,
+    vtkWindowToImageFilter)
+from vtkmodules.vtkRenderingOpenGL2 import vtkRenderStepsPass, vtkSSAOPass
 
 from mesh_io import estimate_mass, load_mesh  # load_mesh re-exported: preview's public surface for mesh loading
+
+# Without a display, VTK warns about every backend it tries before one works.
+vtkObject.GlobalWarningDisplayOff()
 
 
 # ---------------------------------------------------------------------------
@@ -41,7 +46,7 @@ def _rotation_matrix(elev_deg, azim_deg):
     Convention:
         azim  = rotation around Z (world up)
         elev  = rotation above the XY plane
-    Returns a 4x4 camera pose (OpenGL: -Z forward, +Y up).
+    Returns a 4x4 camera pose (-Z forward, +Y up).
     """
     elev = math.radians(elev_deg)
     azim = math.radians(azim_deg)
@@ -66,7 +71,7 @@ def _rotation_matrix(elev_deg, azim_deg):
     right /= np.linalg.norm(right)
     cam_up = np.cross(right, forward)
 
-    # Build OpenGL camera matrix (-Z forward)
+    # Camera matrix (-Z forward)
     pose = np.eye(4)
     pose[0:3, 0] = right
     pose[0:3, 1] = cam_up
@@ -102,7 +107,7 @@ def _build_grid(bounds):
     y0 = math.floor((cy - extent / 2 - pad) / spacing) * spacing
     y1 = math.ceil((cy + extent / 2 + pad) / spacing) * spacing
 
-    lw = max(0.4, spacing * 0.02)  # line half-width
+    lw = spacing * 0.015  # line half-width
 
     # --- Ground plane (slightly below grid lines to avoid z-fighting) ---
     ground = trimesh.creation.box(
@@ -145,66 +150,83 @@ def _build_grid(bounds):
     return ground, grid_lines
 
 
-def _model_mesh(tm):
-    """The single part of a preview, in blue."""
-    # Compute smooth vertex normals so Phong shading looks good
-    tm.fix_normals()
-    return pyrender.Mesh.from_trimesh(
-        tm,
-        smooth=True,
-        material=pyrender.MetallicRoughnessMaterial(
-            baseColorFactor=[0.42, 0.62, 0.92, 1.0],  # medium blue
-            metallicFactor=0.1,
-            roughnessFactor=0.6,
-            doubleSided=True,
-        ),
-    )
+MODEL_COLOR = (0.42, 0.62, 0.92)  # medium blue
+_BACKGROUND = (0.90, 0.90, 0.92)
+_FEATURE_ANGLE = 30  # degrees; a sharper corner is an edge, not a curve
+_MAX_LINE_SHIFT = 0.3  # mm, less than the thinnest wall a printer makes
 
 
-def _build_scene(meshes, bounds, include_ground=True):
-    """Create a pyrender scene with the meshes, lights, and optionally ground.
+def _polydata(tm):
+    """A trimesh as VTK polydata."""
+    points = vtkPoints()
+    points.SetData(numpy_to_vtk(np.asarray(tm.vertices, dtype=np.float64), deep=True))
+    cells = vtkCellArray()
+    cells.SetData(3, numpy_to_vtkIdTypeArray(
+        np.asarray(tm.faces, dtype=np.int64).ravel(), deep=True))
+    data = vtkPolyData()
+    data.SetPoints(points)
+    data.SetPolys(cells)
+    return data
 
-    `bounds` (min and max corner) sets the framing and the size of the ground.
-    Returns (scene, bounding_sphere_radius, center).
-    """
-    scene = pyrender.Scene(
-        bg_color=[0.90, 0.90, 0.92, 1.0],  # neutral light gray
-        ambient_light=[0.3, 0.3, 0.3],
-    )
-    for mesh in meshes:
-        scene.add(mesh)
 
-    # Ground grid (skipped for below-horizon views to avoid occluding the model)
-    if include_ground:
-        ground, grid_lines = _build_grid(bounds)
-        ground_mat = pyrender.MetallicRoughnessMaterial(
-            baseColorFactor=[0.82, 0.82, 0.84, 1.0],
-            metallicFactor=0.0,
-            roughnessFactor=0.9,
-        )
-        grid_mat = pyrender.MetallicRoughnessMaterial(
-            baseColorFactor=[0.68, 0.68, 0.72, 1.0],
-            metallicFactor=0.0,
-            roughnessFactor=0.9,
-        )
-        scene.add(pyrender.Mesh.from_trimesh(ground, material=ground_mat, smooth=False))
-        scene.add(pyrender.Mesh.from_trimesh(grid_lines, material=grid_mat, smooth=False))
+def _add_part(renderer, tm, color):
+    """Add a mesh, with flat faces kept flat and its edges drawn."""
+    data = _polydata(tm)
+    normals = vtkPolyDataNormals()
+    normals.SetInputData(data)
+    normals.SetFeatureAngle(_FEATURE_ANGLE)
+    mapper = vtkPolyDataMapper()
+    mapper.SetInputConnection(normals.GetOutputPort())
+    actor = vtkActor()
+    actor.SetMapper(mapper)
+    actor.GetProperty().SetColor(color)
+    actor.GetProperty().SetAmbient(0.4)
+    actor.GetProperty().SetDiffuse(0.8)
+    renderer.AddActor(actor)
 
-    # Four-point lighting: three from above + one from below so the
-    # bottom view (Z-) isn't in total shadow.
-    for direction in ([1, 1, 1], [-1, 0.5, 0.5], [0, -1, 1], [0, 0.5, -1]):
-        light = pyrender.DirectionalLight(color=[1.0, 1.0, 1.0], intensity=2.5)
-        d = np.array(direction, dtype=float)
-        d /= np.linalg.norm(d)
-        pose = np.eye(4)
-        pose[0:3, 2] = -d  # pyrender light shines along -Z of its frame
-        scene.add(light, pose=pose)
+    # Sharp edges, open edges, and the outline of curved surfaces
+    edges = vtkPolyDataSilhouette()
+    edges.SetInputData(data)
+    edges.SetCamera(renderer.GetActiveCamera())
+    edges.SetFeatureAngle(_FEATURE_ANGLE)
+    edges.BorderEdgesOn()
+    mapper = vtkPolyDataMapper()
+    mapper.SetInputConnection(edges.GetOutputPort())
+    actor = vtkActor()
+    actor.SetMapper(mapper)
+    actor.GetProperty().SetColor(0.12, 0.13, 0.16)
+    actor.GetProperty().SetLineWidth(1.2 * _OVERSAMPLE)
+    actor.GetProperty().LightingOff()
+    # Bring the lines a little closer to the eye, so that the faces they lie on
+    # do not half bury them. Scaling about the eye leaves them in place on
+    # screen. More than a wall's thickness would show what is behind the wall.
+    camera = renderer.GetActiveCamera()
+    actor.SetOrigin(camera.GetPosition())
+    actor.SetScale(1 - min(0.001, _MAX_LINE_SHIFT / camera.GetDistance()))
+    renderer.AddActor(actor)
 
-    # Bounding sphere for camera framing
-    center = (bounds[0] + bounds[1]) / 2
-    radius = np.linalg.norm(bounds[1] - bounds[0]) / 2.0
 
-    return scene, radius, center
+def _add_ground(renderer, bounds):
+    for tm, shade in zip(_build_grid(bounds), (0.80, 0.70)):
+        mapper = vtkPolyDataMapper()
+        mapper.SetInputData(_polydata(tm))
+        actor = vtkActor()
+        actor.SetMapper(mapper)
+        actor.GetProperty().SetColor(shade, shade, shade + 0.02)
+        actor.GetProperty().LightingOff()
+        renderer.AddActor(actor)
+
+
+def _add_lights(renderer):
+    """Lights that move with the camera, so that no view is in shadow and
+    faces at different angles get different shades."""
+    renderer.AutomaticLightCreationOff()
+    for position, intensity in (((-0.5, 0.8, 1), 0.75), ((1, -0.2, 0.8), 0.4)):
+        light = vtkLight()
+        light.SetLightTypeToCameraLight()
+        light.SetPosition(position)
+        light.SetIntensity(intensity)
+        renderer.AddLight(light)
 
 
 # ---------------------------------------------------------------------------
@@ -216,41 +238,7 @@ _SINGLE_WIDTH = 900      # single isometric view defaults
 _SINGLE_HEIGHT = 750
 
 
-def _add_edges(color, depth, strength=0.6):
-    """Overlay edge lines detected from the depth buffer onto the color image."""
-    valid = depth > 0
-    if not valid.any():
-        return color
-
-    # Normalise depth into 0-1 range for gradient detection
-    d = np.zeros_like(depth)
-    d_min, d_max = depth[valid].min(), depth[valid].max()
-    if d_max - d_min > 0:
-        d[valid] = (depth[valid] - d_min) / (d_max - d_min)
-
-    # Sobel-style gradient magnitude
-    dy = np.zeros_like(d)
-    dx = np.zeros_like(d)
-    dy[1:, :] = np.abs(d[1:, :] - d[:-1, :])
-    dx[:, 1:] = np.abs(d[:, 1:] - d[:, :-1])
-    edges = np.sqrt(dx ** 2 + dy ** 2)
-
-    # Object-boundary edges (depth jumps from 0 to non-zero)
-    boundary = np.zeros_like(valid)
-    boundary[1:, :] |= (valid[1:, :] != valid[:-1, :])
-    boundary[:, 1:] |= (valid[:, 1:] != valid[:, :-1])
-
-    # Normalise to 0-1 and apply threshold
-    p = np.percentile(edges[valid], 97) if valid.sum() > 100 else 1.0
-    if p > 0:
-        edges = np.clip(edges / p, 0, 1)
-    edge_alpha = np.clip(edges * strength, 0, strength)
-    edge_alpha[boundary] = np.maximum(edge_alpha[boundary], strength * 0.8)
-
-    # Darken colour at edge pixels
-    result = color.astype(np.float32)
-    result *= (1 - edge_alpha[:, :, np.newaxis])
-    return np.clip(result, 0, 255).astype(np.uint8)
+_OVERSAMPLE = 2          # render larger, then shrink, for smooth edges
 
 
 YFOV = math.radians(35)
@@ -265,60 +253,83 @@ def _camera_pose(radius, center, elev, azim):
     return pose
 
 
-def _render_frame(scene, radius, center, elev, azim, renderer):
-    """Render one frame from an existing scene.
-
-    Adds a camera, renders, then removes the camera so the scene can be
-    reused for additional views without rebuilding.
-    """
-    # The default near plane (0.05 mm) leaves depth steps of about 1 mm on a
-    # 400 mm model, which _add_edges then draws as speckle.
-    cam = pyrender.PerspectiveCamera(yfov=YFOV, znear=radius * 0.1)
-    cam_node = scene.add(cam, pose=_camera_pose(radius, center, elev, azim))
-    try:
-        color, depth = renderer.render(scene)
-    except Exception as e:
-        scene.remove_node(cam_node)
+def _open_window(width, height):
+    """An offscreen VTK window. Raises RuntimeError without a graphics driver."""
+    window = vtkRenderWindow()
+    window.SetOffScreenRendering(1)
+    window.SetSize(width, height)
+    # Without a driver VTK falls back to OSMesa, and if that is missing too,
+    # rendering kills the Python process. So check first.
+    window.Initialize()
+    if window.IsA("vtkOSOpenGLRenderWindow") and not window.IsCurrent():
         raise RuntimeError(
-            f"Rendering failed: {e}\n"
-            "On Linux without GPU, try: PYOPENGL_PLATFORM=osmesa python3 preview.py ..."
-        ) from e
-    scene.remove_node(cam_node)
-
-    color = _add_edges(color, depth)
-    return Image.fromarray(color)
+            "Rendering failed: no OpenGL driver found. On Linux without a GPU, "
+            "install the software one: apt install libegl1 libgl1-mesa-dri. "
+            "On Windows, install the graphics driver.")
+    return window
 
 
-def render_meshes(meshes, bounds, elev, azim, width=DEFAULT_VIEW_SIZE,
+def render_meshes(parts, bounds, elev, azim, width=DEFAULT_VIEW_SIZE,
                   height=DEFAULT_VIEW_SIZE, include_ground=False):
-    """Render pyrender meshes, framed on `bounds` (min and max corner).
+    """Render [(trimesh, (r, g, b))], framed on `bounds` (min and max corner).
 
     Returns a PIL Image and a function from a 3D point to its pixel, for
     drawing on top of the image.
     """
-    scene, radius, center = _build_scene(meshes, bounds, include_ground)
-    renderer = None
-    try:
-        renderer = pyrender.OffscreenRenderer(width, height)
-        img = _render_frame(scene, radius, center, elev, azim, renderer)
-    finally:
-        if renderer is not None:
-            renderer.delete()
+    radius = np.linalg.norm(bounds[1] - bounds[0]) / 2
+    center = (bounds[0] + bounds[1]) / 2
+    pose = _camera_pose(radius, center, elev, azim)
 
-    to_camera = np.linalg.inv(_camera_pose(radius, center, elev, azim))
+    window = _open_window(width * _OVERSAMPLE, height * _OVERSAMPLE)
+    renderer = vtkRenderer()
+    renderer.SetBackground(_BACKGROUND)
+    window.AddRenderer(renderer)
+    camera = renderer.GetActiveCamera()
+    camera.SetPosition(pose[:3, 3])
+    camera.SetFocalPoint(center)
+    camera.SetViewUp(pose[:3, 1])
+    camera.SetViewAngle(math.degrees(YFOV))
+    _add_lights(renderer)
+    for tm, color in parts:
+        _add_part(renderer, tm, color)
+    if include_ground:
+        _add_ground(renderer, bounds)
+    renderer.ResetCameraClippingRange()
+
+    # Darken inside corners and pockets, which shows depth
+    occlusion = vtkSSAOPass()
+    occlusion.SetRadius(radius * 0.15)
+    occlusion.SetBias(radius * 0.002)
+    occlusion.SetKernelSize(128)
+    occlusion.BlurOn()
+    occlusion.SetDelegatePass(vtkRenderStepsPass())
+    renderer.SetPass(occlusion)
+
+    window.Render()
+    grab = vtkWindowToImageFilter()
+    grab.SetInput(window)
+    grab.ReadFrontBufferOff()
+    grab.Update()
+    pixels = vtk_to_numpy(grab.GetOutput().GetPointData().GetScalars())
+    pixels = pixels.reshape(height * _OVERSAMPLE, width * _OVERSAMPLE, 3)[::-1]
+    image = Image.fromarray(pixels.copy()).resize((width, height), Image.LANCZOS)
+    window.Finalize()
+
+    to_camera = np.linalg.inv(pose)
     focal = height / 2 / math.tan(YFOV / 2)
 
     def project(point):
         x, y, z, _ = to_camera @ [*point, 1.0]
         return width / 2 + focal * x / -z, height / 2 - focal * y / -z
 
-    return img, project
+    return image, project
 
 
 def render_view(tm, elev, azim, width=DEFAULT_VIEW_SIZE, height=DEFAULT_VIEW_SIZE):
     """Render the mesh from a specific angle. Returns a PIL Image."""
-    img, _ = render_meshes([_model_mesh(tm)], tm.bounds, elev, azim,
-                           width, height, include_ground=True)
+    # No ground from below, where it would hide the model
+    img, _ = render_meshes([(tm, MODEL_COLOR)], tm.bounds, elev, azim,
+                           width, height, include_ground=elev >= 0)
     return img
 
 
@@ -346,6 +357,7 @@ def title_from_path(path):
 
 def _info_lines(tm):
     """Two-line footer with dimensions, volume, triangle count, and status."""
+    tm.fix_normals()  # triangles facing the wrong way would subtract volume
     extents = tm.bounding_box.extents
     line1 = f"Bounding box: {extents[0]:.1f} x {extents[1]:.1f} x {extents[2]:.1f} mm"
     try:
@@ -390,7 +402,6 @@ def render_multi_view(tm, output_path, title="Model Preview", subtitle=None, vie
     """Render 6-view technical preview in a 3x2 grid.
 
     Views: isometric, front, right (top row), back-iso, top, bottom (bottom row).
-    Builds the scene once and reuses a single renderer for all views.
     """
     views = [
         (*ISO_VIEW, "Isometric"),
@@ -401,20 +412,8 @@ def render_multi_view(tm, output_path, title="Model Preview", subtitle=None, vie
         (-90, -90, "Bottom (Z-)"),
     ]
 
-    mesh = _model_mesh(tm)
-    scene, radius, center = _build_scene([mesh], tm.bounds)
-    scene_bottom, _, _ = _build_scene([mesh], tm.bounds, include_ground=False)
-    renderer = None
-    try:
-        renderer = pyrender.OffscreenRenderer(view_size, view_size)
-        images = []
-        for elev, azim, label in views:
-            s = scene_bottom if elev < 0 else scene
-            img = _render_frame(s, radius, center, elev, azim, renderer)
-            images.append((img, label))
-    finally:
-        if renderer is not None:
-            renderer.delete()
+    images = [(render_view(tm, elev, azim, view_size, view_size), label)
+              for elev, azim, label in views]
 
     # Compose 3x2 grid
     cols = 3

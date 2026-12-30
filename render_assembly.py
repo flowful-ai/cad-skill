@@ -100,13 +100,6 @@ def _bounds(meshes):
     return np.array([corners.min(axis=0), corners.max(axis=0)])
 
 
-def _paint(tm, color):
-    import pyrender
-    material = pyrender.MetallicRoughnessMaterial(
-        baseColorFactor=[*color, 1.0], metallicFactor=0.1, roughnessFactor=0.6)
-    return pyrender.Mesh.from_trimesh(tm, smooth=False, material=material)
-
-
 def _sheet(data, meshes, panels, output_path, note=None):
     """Lay out [(caption, image)] in a row, above the numbered part list."""
     import preview
@@ -152,7 +145,7 @@ def render_exploded(data, output_path):
             tm.apply_translation(np.array(part["offset"]) * amount)
             moved.append(tm)
         image, project = preview.render_meshes(
-            [_paint(tm, color) for tm, color in zip(moved, colors)],
+            list(zip(moved, colors)),
             _bounds(moved), *preview.ISO_VIEW, PANEL, PANEL)
         if amount:
             draw = ImageDraw.Draw(image)
@@ -176,7 +169,7 @@ _CUTS = {"x": ([-1, 0, 0], (0, 0)),
 def _cut(meshes, colors, axis, position):
     """Cut every part.
 
-    Returns (what stays, painted; one (segments, normals) outline per part).
+    Returns (what stays, as (mesh, color); one (segments, normals) outline per part).
     """
     normal = np.array(_CUTS[axis][0], dtype=float)
     # A hair into the half that stays: a plane lying exactly on a face of the
@@ -192,7 +185,8 @@ def _cut(meshes, colors, axis, position):
             tm.vertices, tm.faces, normal, origin)
         if len(faces):
             half = trimesh.Trimesh(vertices, faces, process=False)
-            behind.append(_paint(half, np.array(color) * 0.45 + 0.35))
+            half.merge_vertices()  # or each cut triangle gets its own outline
+            behind.append((half, np.array(color) * 0.45 + 0.35))
     return behind, outlines
 
 
@@ -224,7 +218,7 @@ def _render_section(meshes, colors, axis, position):
     """
     import preview
     from PIL import Image
-    from scipy.ndimage import binary_erosion  # pyrender depends on scipy
+    from scipy.ndimage import binary_erosion  # cadquery depends on scipy
     camera = _CUTS[axis][1]
     behind, outlines = _cut(meshes, colors, axis, position)
     points = np.concatenate([o[0] for o in outlines]).reshape(-1, 3)

@@ -25,7 +25,7 @@ python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-CadQuery uses the OpenCASCADE kernel under the hood. trimesh, pyrender, Pillow, and numpy are used for the preview-analyze-iterate loop; lxml is required by the 3MF writer (`stl_to_3mf.py`). No display server is needed; everything renders headlessly via pyrender's offscreen backend.
+CadQuery uses the OpenCASCADE kernel under the hood. trimesh, VTK, Pillow, and numpy are used for the preview-analyze-iterate loop; lxml is required by the 3MF writer (`stl_to_3mf.py`). No display server is needed; VTK renders offscreen, on the GPU or in software.
 
 **If CadQuery fails to install** (OCC kernel build errors), try:
 ```bash

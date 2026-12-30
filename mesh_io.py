@@ -2,7 +2,7 @@
 
 Kept separate from preview.py so consumers that only need mesh loading
 (stl_to_3mf.py, run_cadquery_model.py's --strict watertight check) don't
-pay the pyrender + PyOpenGL import cost. Only depends on trimesh + numpy.
+pay the VTK import cost. Only depends on trimesh + numpy.
 """
 import math
 
@@ -16,7 +16,7 @@ def load_mesh(path):
     Raises ValueError if the file cannot be parsed, contains no geometry,
     has zero faces, or has non-finite vertex coordinates. Callers handle
     the failure in-process instead of being killed by sys.exit, and silent
-    garbage (zero-face or NaN meshes) is stopped before it reaches pyrender.
+    garbage (zero-face or NaN meshes) is stopped before it reaches the renderer.
     """
     try:
         tm = trimesh.load(path, force="mesh")

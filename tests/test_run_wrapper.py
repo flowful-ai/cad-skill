@@ -2,7 +2,7 @@ import os
 import subprocess
 import sys
 
-from conftest import WRAPPER, run, skip_without_opengl
+from conftest import WRAPPER, run
 
 
 def test_happy_path(good_script):
@@ -56,9 +56,8 @@ def test_step_discovered(step_script):
     assert data["stl"].endswith("step_model.stl")
 
 
-def test_preview_renders_png(good_script):
+def test_preview_renders_png(good_script, opengl):
     rc, data = run(good_script, "--preview")
-    skip_without_opengl(data["stderr"])
     assert rc == 0, data["stderr"]
     assert len(data["previews"]) == 1
     assert os.path.exists(data["previews"][0])

@@ -108,7 +108,7 @@ def _process_stls(stls, views, strict, want_preview, bed=None):
     `mesh_io` is imported lazily because the wrapper's common case (bare
     run, no --preview, no --strict) doesn't touch meshes at all. `preview`
     is imported only inside the rendering branch so that --strict by itself
-    stays headless-safe (no pyrender / PyOpenGL required).
+    stays headless-safe (no OpenGL required).
 
     With `bed` (an (x, y, z) build volume), every STL must fit it. Each
     part is its own print, so they are checked one by one; a misfit still
@@ -153,7 +153,7 @@ def _process_stls(stls, views, strict, want_preview, bed=None):
             continue  # no preview of a mesh --strict rejects
 
         if want_preview:
-            import preview  # heavy: trimesh + pyrender, only here
+            import preview  # heavy: trimesh + VTK, only here
             preview_path = _sibling(stl, "_preview.png")
             title = preview.title_from_path(stl)
             try:

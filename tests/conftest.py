@@ -20,21 +20,19 @@ def run(script_path, *extra_args):
     return result.returncode, data
 
 
-def skip_without_opengl(message):
-    if os.name == "nt" and "OpenGL 2.0 is required" in message:
-        pytest.skip("no GPU driver, as on GitHub's Windows runners")
+def has_opengl(env=None):
+    """Whether previews render, in a new process with the variables `env`."""
+    code = "import preview; preview._open_window(8, 8)"
+    return subprocess.run([sys.executable, "-c", code], cwd=REPO_ROOT, env=env,
+                          capture_output=True).returncode == 0
 
 
 @pytest.fixture(scope="session")
 def opengl():
-    """For tests that render in this process. Tries once: after a first
-    failure, pyglet fails with other errors that say nothing of the cause."""
-    import preview  # first: it picks the OpenGL platform
-    try:
-        preview.pyrender.OffscreenRenderer(8, 8).delete()
-    except Exception as e:
-        skip_without_opengl(str(e))
-        raise
+    """For tests that render. Only Windows may lack a driver, as on GitHub's
+    runners; elsewhere the test goes on and fails."""
+    if os.name == "nt" and not has_opengl():
+        pytest.skip("no OpenGL driver")
 
 
 @pytest.fixture

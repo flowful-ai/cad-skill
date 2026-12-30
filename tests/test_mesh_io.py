@@ -1,3 +1,7 @@
+import os
+import subprocess
+import sys
+
 import cadquery as cq
 import pytest
 
@@ -23,10 +27,11 @@ def test_load_mesh_empty_file(tmp_path):
         mesh_io.load_mesh(str(empty))
 
 
-def test_load_mesh_no_pyrender_import():
-    """mesh_io must not pull in pyrender (it's the whole point of the split)."""
-    import sys
-    assert "pyrender" not in dir(mesh_io), "mesh_io should not reference pyrender"
+def test_load_mesh_no_vtk_import():
+    """mesh_io must not pull in VTK (it's the whole point of the split)."""
+    code = "import sys, mesh_io; sys.exit('vtkmodules' in sys.modules)"
+    root = os.path.dirname(mesh_io.__file__)
+    assert subprocess.run([sys.executable, "-c", code], cwd=root).returncode == 0
 
 
 def test_parse_bed_forms():

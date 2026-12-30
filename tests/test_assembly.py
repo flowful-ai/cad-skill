@@ -9,7 +9,7 @@ import pytest
 
 import render_assembly
 from assembly import PALETTE, export_assembly
-from conftest import REPO_ROOT, run, skip_without_opengl
+from conftest import REPO_ROOT, run
 
 # A 40 mm cup, 20 mm tall with 5 mm walls and floor, and a lid on top.
 CUP = (cq.Workplane("XY").box(40, 40, 20, centered=(True, True, False))
@@ -240,10 +240,9 @@ def test_wrapper_lists_assemblies_without_rendering(cup_script):
     assert entry["viewer"] is entry["exploded"] is entry["sections"] is None
 
 
-def test_wrapper_renders_assemblies(cup_script):
+def test_wrapper_renders_assemblies(cup_script, opengl):
     _, data = run(cup_script, "--preview")
     [entry] = data["assemblies"]
-    assert os.path.exists(entry["viewer"])  # needs no OpenGL
-    skip_without_opengl(data["stderr"])
+    assert os.path.exists(entry["viewer"])
     assert data["success"] is True
     assert os.path.exists(entry["exploded"]) and os.path.exists(entry["sections"])
