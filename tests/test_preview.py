@@ -7,12 +7,12 @@ import cadquery as cq
 import numpy as np
 import pytest
 
-from conftest import WRAPPER
+from conftest import WRAPPER, has_opengl
 import mesh_io
 import preview
 
 
-def test_a_wall_looks_flat_and_hides_what_is_behind_it(tmp_path):
+def test_a_wall_looks_flat_and_hides_what_is_behind_it(tmp_path, opengl):
     # Open box with 1.2 mm walls and a post inside, seen from the front
     box = (cq.Workplane("XY").box(100, 40, 60).faces(">Z").shell(-1.2)
            .union(cq.Workplane("XY").box(10, 37, 50)))
@@ -25,8 +25,10 @@ def test_a_wall_looks_flat_and_hides_what_is_behind_it(tmp_path):
     assert np.ptp(middle, axis=(0, 1)).max() < 12
 
 
-@pytest.mark.skipif(sys.platform != "linux", reason="hides the driver the Linux way")
 def test_no_driver_is_an_error_not_a_crash(good_script):
+    # Only Linux has a way to hide the driver.
+    if sys.platform != "linux" and has_opengl():
+        pytest.skip("this machine has a driver")
     env = {k: v for k, v in os.environ.items() if k != "DISPLAY"}
     env["__EGL_VENDOR_LIBRARY_FILENAMES"] = os.devnull
     result = subprocess.run(

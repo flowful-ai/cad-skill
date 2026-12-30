@@ -255,12 +255,14 @@ def _open_window(width, height):
     window = vtkRenderWindow()
     window.SetOffScreenRendering(1)
     window.SetSize(width, height)
-    # Rendering without a driver kills the Python process, so ask first.
+    # Without a driver VTK falls back to OSMesa, and if that is missing too,
+    # rendering kills the Python process. So check first.
     window.Initialize()
-    if not window.IsCurrent():
+    if window.IsA("vtkOSOpenGLRenderWindow") and not window.IsCurrent():
         raise RuntimeError(
             "Rendering failed: no OpenGL driver found. On Linux without a GPU, "
-            "install the software one: apt install libegl1 libgl1-mesa-dri")
+            "install the software one: apt install libegl1 libgl1-mesa-dri. "
+            "On Windows, install the graphics driver.")
     return window
 
 

@@ -56,7 +56,7 @@ def test_step_discovered(step_script):
     assert data["stl"].endswith("step_model.stl")
 
 
-def test_preview_renders_png(good_script):
+def test_preview_renders_png(good_script, opengl):
     rc, data = run(good_script, "--preview")
     assert rc == 0, data["stderr"]
     assert len(data["previews"]) == 1

@@ -67,7 +67,7 @@ def test_export_leaves_the_stl_mesh_alone(tmp_path):
     assert triangles(True) == triangles(False)
 
 
-def test_default_section_avoids_a_gap(tmp_path):
+def test_default_section_avoids_a_gap(tmp_path, opengl):
     asm = cq.Assembly().add(LID, name="a", loc=cq.Location((-40, 0, 0)))
     asm.add(LID, name="b", loc=cq.Location((40, 0, 0)))
     assert export(tmp_path, asm)["sections"][0] == ["x", -40]
@@ -159,7 +159,7 @@ def cut_areas(tmp_path, asm, axis, position):
     return [n * mm_per_px ** 2 for n in counts]
 
 
-def test_section_fills_the_cut_material(tmp_path):
+def test_section_fills_the_cut_material(tmp_path, opengl):
     cup, lid, overlap = cut_areas(tmp_path, cup_and_lid(), "x", 0)
     # The dark outline takes a few percent off.
     assert cup == pytest.approx(40 * 20 - 30 * 15, rel=0.06)
@@ -167,7 +167,7 @@ def test_section_fills_the_cut_material(tmp_path):
     assert overlap == 0
 
 
-def test_section_shows_a_pin_as_wide_as_its_hole(tmp_path):
+def test_section_shows_a_pin_as_wide_as_its_hole(tmp_path, opengl):
     pin = cq.Workplane("XY").circle(5).extrude(20)
     block = cq.Workplane("XY").box(40, 40, 20, centered=(True, True, False)).cut(pin)
     asm = cq.Assembly().add(block, name="block").add(pin, name="pin")
@@ -176,13 +176,13 @@ def test_section_shows_a_pin_as_wide_as_its_hole(tmp_path):
     assert overlap == 0
 
 
-def test_section_marks_a_collision(tmp_path):
+def test_section_marks_a_collision(tmp_path, opengl):
     asm = cq.Assembly().add(CUP, name="cup")
     asm.add(LID, name="lid", loc=cq.Location((0, 0, 18)))  # 2 mm into the walls
     assert cut_areas(tmp_path, asm, "x", 0)[2] == pytest.approx(2 * 2 * 5, rel=0.3)
 
 
-def test_section_fills_overlapping_solids_of_one_part(tmp_path):
+def test_section_fills_overlapping_solids_of_one_part(tmp_path, opengl):
     bar = cq.Workplane("XY").box(10, 40, 10)
     part = bar.add(bar.translate((0, 0, 5)))  # not fused, 5 mm shared
     [area, overlap] = cut_areas(tmp_path, cq.Assembly().add(part), "x", 0)
@@ -190,13 +190,13 @@ def test_section_fills_overlapping_solids_of_one_part(tmp_path):
     assert overlap == 0
 
 
-def test_section_keeps_an_enclosed_void(tmp_path):
+def test_section_keeps_an_enclosed_void(tmp_path, opengl):
     hollow = cq.Workplane("XY").box(40, 40, 40).cut(cq.Workplane("XY").box(20, 20, 20))
     assert cut_areas(tmp_path, cq.Assembly().add(hollow), "x", 0)[0] == pytest.approx(
         40 * 40 - 20 * 20, rel=0.06)
 
 
-def test_section_on_a_face_shows_the_part_behind_it(tmp_path):
+def test_section_on_a_face_shows_the_part_behind_it(tmp_path, opengl):
     # Both parts have a face exactly on this plane; the cut keeps what is below.
     cup, lid, _ = cut_areas(tmp_path, cup_and_lid(), "z", 20)
     assert cup == pytest.approx(40 * 40 - 30 * 30, rel=0.06)
@@ -226,7 +226,7 @@ def test_wrapper_lists_assemblies_without_rendering(cup_script):
     assert entry["viewer"] is entry["exploded"] is entry["sections"] is None
 
 
-def test_wrapper_renders_assemblies(cup_script):
+def test_wrapper_renders_assemblies(cup_script, opengl):
     _, data = run(cup_script, "--preview")
     [entry] = data["assemblies"]
     assert os.path.exists(entry["viewer"])

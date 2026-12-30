@@ -20,6 +20,23 @@ def run(script_path, *extra_args):
     return result.returncode, data
 
 
+def has_opengl():
+    import preview
+    try:
+        preview._open_window(8, 8).Finalize()
+    except RuntimeError:
+        return False
+    return True
+
+
+@pytest.fixture(scope="session")
+def opengl():
+    """For tests that render. Only Windows may lack a driver, as on GitHub's
+    runners; elsewhere the test goes on and fails."""
+    if os.name == "nt" and not has_opengl():
+        pytest.skip("no OpenGL driver")
+
+
 @pytest.fixture
 def tmp_stl(tmp_path):
     """Generate a watertight 10mm cube STL on demand."""
