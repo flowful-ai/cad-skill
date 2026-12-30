@@ -19,9 +19,10 @@ from pathlib import Path
 
 import cadquery as cq
 
-# In your own project, copy mating.py next to your script instead
-# of this path shim (it only resolves the module inside this repo).
+# In your own project, copy assembly.py and mating.py next to your
+# script instead of this path shim (it only resolves them inside this repo).
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from assembly import export_assembly
 from mating import check_mating
 
 # ============================================================
@@ -132,6 +133,17 @@ check_mating(body, body.translate((seg_len, 0, 0)),
 # ============================================================
 # EXPORT
 # ============================================================
+# The whole run as mounted, for the viewer. Cut across the first joint and
+# across a screw tab.
+run = cq.Assembly(name="Desk cable tray")
+for i in range(n_segments):
+    run.add(body, name=f"segment {i + 1}", loc=cq.Location((i * seg_len, 0, 0)))
+export_assembly(run, "desk_cable_tray.assembly.json",
+                explode={f"segment {i + 1}": (i * 3 * socket_len, 0, 0)
+                         for i in range(1, n_segments)},
+                sections=[("x", seg_len + socket_len / 2), ("x", tab_xs[0]),
+                          ("z", outer_h / 2)])
+
 bb = result.val().BoundingBox()
 cq.exporters.export(result, "desk_cable_tray_segment.stl",
                     tolerance=0.01, angularTolerance=0.1)

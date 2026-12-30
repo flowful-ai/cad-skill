@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -5,7 +6,23 @@ import sys
 import pytest
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WRAPPER = os.path.join(REPO_ROOT, "run_cadquery_model.py")
 sys.path.insert(0, REPO_ROOT)
+
+
+def run(script_path, *extra_args):
+    """Run a script through the wrapper. Returns (exit code, parsed JSON)."""
+    result = subprocess.run(
+        [sys.executable, WRAPPER, str(script_path), *extra_args],
+        capture_output=True, text=True,
+    )
+    data = json.loads(result.stdout) if result.stdout.strip() else None
+    return result.returncode, data
+
+
+def skip_without_opengl(message):
+    if os.name == "nt" and "OpenGL 2.0 is required" in message:
+        pytest.skip("no GPU driver, as on GitHub's Windows runners")
 
 
 @pytest.fixture

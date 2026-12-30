@@ -28,6 +28,11 @@ def load_mesh(path):
         raise ValueError("STL file contains no triangles")
     if not np.isfinite(tm.vertices).all():
         raise ValueError("STL file has non-finite vertex coordinates (NaN or inf)")
+    return clean_mesh(tm)
+
+
+def clean_mesh(tm):
+    """Tidy up a mesh made by OCC, in place. Returns it."""
     # OCC's tessellator emits zero-area triangles at the poles of
     # spherical faces (and similar degenerate spots). They carry no
     # surface, but their zero-length open edges make an otherwise

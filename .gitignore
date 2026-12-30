@@ -6,6 +6,9 @@ __pycache__/
 *.3mf
 *.step
 *_preview.png
+*.assembly.json
+*_viewer.html
+!assembly_viewer.html
 !docs/*
 press/
 

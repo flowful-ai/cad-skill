@@ -122,6 +122,23 @@ assert abs(bb.xlen - expected_width) < 0.1, f"Width mismatch: {bb.xlen} vs {expe
 
 For lids, joints, segments or anything that fits into another printed part, check the fit in the script with `mating.check_mating`: build both parts, move one to its assembled position, and it asserts they don't intersect there, then that a shift of the clearance plus 0.1mm along each listed axis does intersect, which proves the joint actually locates. See "Multi-Part Models" in `SKILL.md`.
 
+### Assemblies
+
+When the script calls `export_assembly`, view both sheets after `--preview`.
+
+`*_exploded_preview.png`:
+- Is every part there, on the right side and the right way up?
+- Can each part travel along its explode direction, or does something block it during assembly?
+
+`*_sections_preview.png` shows cut material in the full color of its part, and what lies behind it in a pale one:
+- **Red** means two parts overlap: fix the dimensions. The line under the panels says whether there is any, and how small an overlap these images can miss. Only `check_mating` rules out the smaller ones.
+- Is there a visible gap where a clearance was planned? At 100mm across, 0.3mm is about 2 pixels. Measure smaller ones in the viewer page.
+- Are walls, floors and screw bosses as thick as intended, all the way round?
+- Do screws reach their boss, with room below the tip?
+- Does the lid rest on the surface it should rest on?
+
+If a joint is in none of the panels, add a plane through it to `sections`.
+
 ### Watertight Check
 
 Non-watertight meshes are the most common cause of slicing failures. Always verify:

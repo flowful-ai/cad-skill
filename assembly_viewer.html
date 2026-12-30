@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<!-- Template: render_assembly.py fills in the double-underscore names. -->
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#e9ebef, #1b1e24);
+    --panel: light-dark(#ffffff, #262a32);
+    --line: light-dark(#d3d7de, #3b414c);
+    --text: light-dark(#1f2430, #e8eaee);
+    --dim: light-dark(#5c6473, #a3aab8);
+    --accent: light-dark(#2459c4, #8db1ff);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100dvh; display: flex; background: var(--bg);
+         color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+  #view { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+  #view canvas { display: block; touch-action: none; }
+  #view.measuring canvas { cursor: crosshair; }
+  #distance { position: absolute; transform: translate(-50%, -130%); padding: 4px 8px;
+              background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+              pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #distance small { display: block; color: var(--dim); }
+  aside { width: 270px; padding: 16px; overflow-y: auto; background: var(--panel);
+          border-left: 1px solid var(--line); }
+  h1 { margin: 0 0 16px; font-size: 17px; overflow-wrap: anywhere; }
+  section { margin-bottom: 20px; }
+  h2 { display: flex; justify-content: space-between; margin: 0 0 6px;
+       font-size: 13px; font-weight: 600; }
+  output { color: var(--dim); font-weight: 400; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; margin: 6px 0; accent-color: var(--accent); }
+  .row { display: flex; gap: 6px; }
+  button { flex: 1; min-height: 34px; padding: 4px 8px; font: inherit; color: inherit;
+           background: none; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+  button[aria-pressed=true] { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+  button:disabled, input:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #parts label { display: flex; align-items: center; gap: 8px; min-height: 28px;
+                 overflow-wrap: anywhere; cursor: pointer; }
+  #parts i { flex: none; width: 14px; height: 14px; border-radius: 3px; }
+  p { margin: 6px 0 0; color: var(--dim); font-size: 12px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 700px) {
+    body { flex-direction: column; }
+    aside { width: auto; height: 45dvh; border-left: 0; border-top: 1px solid var(--line); }
+  }
+</style>
+<script type="importmap">__IMPORTS__</script>
+</head>
+<body>
+<div id="view"><div id="distance" hidden></div></div>
+<aside>
+  <h1>__TITLE__</h1>
+  <section>
+    <h2><label for="explode">Explode</label><output id="explode-value"></output></h2>
+    <input id="explode" type="range" min="0" max="100" value="0">
+  </section>
+  <section>
+    <h2><span>Section</span><output id="cut-value"></output></h2>
+    <div class="row" id="axes">
+      <button data-axis="">Off</button><button data-axis="x">X</button>
+      <button data-axis="y">Y</button><button data-axis="z">Z</button>
+      <button id="flip" aria-pressed="false">Flip</button>
+    </div>
+    <input id="cut" type="range" step="any" aria-label="Section position">
+  </section>
+  <section>
+    <h2>Measure</h2>
+    <div class="row"><button id="measure" aria-pressed="false">Pick two points</button></div>
+    <p>Snaps to corners and cut edges. Distances are for the assembled position,
+       even in the exploded view.</p>
+  </section>
+  <section>
+    <h2>Parts</h2>
+    <div id="parts"></div>
+  </section>
+  <div class="row"><button id="reset">Reset view</button></div>
+  <p>Drag to orbit, scroll or pinch to zoom, right-drag or two fingers to pan.</p>
+</aside>
+<script type="application/json" id="assembly">__ASSEMBLY__</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "orbit-controls";
+
+const $ = (id) => document.getElementById(id);
+const assembly = JSON.parse($("assembly").textContent);
+const view = $("view");
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 1, 1, 1000);
+camera.up.set(0, 0, 1);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true });
+renderer.localClippingEnabled = true;
+renderer.setPixelRatio(window.devicePixelRatio);
+view.prepend(renderer.domElement);
+const controls = new OrbitControls(camera, renderer.domElement);
+
+const sky = new THREE.HemisphereLight(0xffffff, 0x8890a0, 2);
+sky.position.set(0, 0, 1);
+scene.add(sky);
+const lamp = new THREE.DirectionalLight(0xffffff, 2.2);
+lamp.position.set(-0.4, 0.6, 1); // up and to the left of the viewer
+camera.add(lamp, lamp.target);
+scene.add(camera);
+
+// Parts ----------------------------------------------------------------
+
+function decode(text) {
+  const raw = atob(text), bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes.buffer;
+}
+
+const clip = new THREE.Plane(); // keeps everything when no section is on
+const caps = new THREE.Group();
+scene.add(caps);
+
+const capGeometry = new THREE.PlaneGeometry();
+const parts = assembly.parts.map((part, i) => {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position",
+    new THREE.BufferAttribute(new Float32Array(decode(part.positions)), 3));
+  geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(decode(part.indices)), 1));
+  geometry.computeBoundingBox();
+
+  const outside = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+    clippingPlanes: [clip],
+    color: part.color, flatShading: true, roughness: 0.65,
+    polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+
+  // The cut face: a plane, drawn only where a line of sight leaves the part
+  // more often than it enters it, which means it starts inside the material.
+  // Counted per part, so parts that touch do not disturb each other.
+  const count = (side, op) => {
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+    clippingPlanes: [clip],
+      side, colorWrite: false, depthWrite: false, depthTest: false, stencilWrite: true,
+      stencilFail: op, stencilZFail: op, stencilZPass: op }));
+    mesh.renderOrder = 2 * i + 1;
+    return mesh;
+  };
+  const inside = count(THREE.BackSide, THREE.IncrementWrapStencilOp);
+  const cap = new THREE.Mesh(capGeometry, new THREE.MeshBasicMaterial({
+    color: new THREE.Color(part.color).multiplyScalar(0.55), side: THREE.DoubleSide,
+    stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc, // then reset to 0
+    stencilFail: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp,
+    stencilZPass: THREE.ReplaceStencilOp }));
+  cap.renderOrder = 2 * i + 2;
+  const cut = new THREE.Group();
+  cut.add(inside, count(THREE.FrontSide, THREE.DecrementWrapStencilOp));
+
+  const edges = new THREE.EdgesGeometry(geometry, 30);
+  const lines = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({
+    clippingPlanes: [clip],
+    color: 0x10131a, transparent: true, opacity: 0.55 }));
+
+  const group = new THREE.Group();
+  group.add(outside, cut, lines);
+  scene.add(group);
+  caps.add(cap);
+  return { group, outside, inside, cut, cap, box: geometry.boundingBox,
+           edges: edges.attributes.position.array,
+           offset: new THREE.Vector3(...part.offset) };
+});
+
+assembly.parts.forEach((part, i) => {
+  const label = document.createElement("label");
+  const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: true });
+  box.onchange = () => { parts[i].group.visible = box.checked; updateCut(); };
+  const swatch = document.createElement("i");
+  swatch.style.background = part.color;
+  label.append(box, swatch, part.name);
+  $("parts").append(label);
+});
+
+function bounds() {
+  const all = new THREE.Box3();
+  for (const p of parts) all.union(p.box.clone().translate(p.group.position));
+  return all;
+}
+
+// Explode --------------------------------------------------------------
+
+function explode() {
+  const amount = $("explode").value / 100;
+  for (const p of parts) p.group.position.copy(p.offset).multiplyScalar(amount);
+  $("explode-value").textContent = `${$("explode").value}%`;
+  updateCut();
+}
+$("explode").oninput = explode;
+$("explode").disabled = parts.every((p) => p.offset.lengthSq() === 0);
+
+// Section --------------------------------------------------------------
+
+let axis = "", flipped = false;
+const cutAt = {};
+for (const [a, position] of assembly.sections) cutAt[a] ??= position;
+
+function updateCut() {
+  for (const b of $("axes").querySelectorAll("[data-axis]"))
+    b.setAttribute("aria-pressed", b.dataset.axis === axis);
+  $("flip").setAttribute("aria-pressed", flipped);
+  $("cut").disabled = $("flip").disabled = !axis;
+  const all = bounds();
+  if (axis) {
+    cutAt[axis] ??= (all.min[axis] + all.max[axis]) / 2;
+    $("cut").min = all.min[axis];
+    $("cut").max = all.max[axis];
+    $("cut").value = cutAt[axis]; // the slider stops at the ends, the cut stays put
+    // Keep the half that leaves the cut facing the default camera.
+    let sign = axis === "y" ? 1 : -1;
+    if (flipped) sign = -sign;
+    clip.normal.set(0, 0, 0)[axis] = sign;
+    clip.constant = -sign * cutAt[axis];
+  } else {
+    clip.constant = 1e9;
+  }
+  $("cut-value").textContent = axis ? `${axis.toUpperCase()} = ${cutAt[axis].toFixed(1)} mm` : "";
+  clip.projectPoint(all.getCenter(new THREE.Vector3()), caps.position);
+  caps.lookAt(caps.position.clone().add(clip.normal));
+  caps.scale.setScalar(2 * all.min.distanceTo(all.max));
+  caps.visible = Boolean(axis);
+  for (const p of parts) {
+    p.cut.visible = Boolean(axis);
+    p.cap.visible = p.group.visible;
+  }
+  draw();
+}
+for (const b of $("axes").querySelectorAll("[data-axis]"))
+  b.onclick = () => { axis = b.dataset.axis; updateCut(); };
+$("cut").oninput = () => { cutAt[axis] = Number($("cut").value); updateCut(); };
+$("flip").onclick = () => { flipped = !flipped; updateCut(); };
+
+// Measure --------------------------------------------------------------
+
+let picks = []; // { part, point }, point in the assembled position
+const overlay = { depthTest: false, transparent: true, color: 0xe0245e };
+const dots = new THREE.Points(new THREE.BufferGeometry(),
+  new THREE.PointsMaterial({ ...overlay, size: 9, sizeAttenuation: false }));
+const ruler = new THREE.Line(dots.geometry, new THREE.LineBasicMaterial(overlay));
+dots.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3));
+dots.renderOrder = ruler.renderOrder = 1e6;
+dots.frustumCulled = ruler.frustumCulled = false;
+scene.add(dots, ruler);
+
+const raycaster = new THREE.Raycaster();
+
+// The visible point under the pointer. Raycasting ignores clipping planes, so
+// skip what the cut removed. A part first hit on its inside is hit on the cut.
+function hitAt(x, y) {
+  raycaster.setFromCamera(new THREE.Vector2(x, y), camera);
+  let nearest = null;
+  for (const part of parts.filter((p) => p.group.visible)) {
+    const hit = raycaster.intersectObjects([part.outside, part.inside], false)
+      .find(({ point }) => clip.distanceToPoint(point) >= 0);
+    if (!hit) continue;
+    if (axis && hit.object === part.inside)
+      return { part, point: raycaster.ray.intersectPlane(clip, new THREE.Vector3()) };
+    if (!nearest || hit.distance < nearest.distance)
+      nearest = { part, point: hit.point, distance: hit.distance };
+  }
+  return nearest;
+}
+
+// Nearest corner, or crossing of an edge and the cut, within 12 px.
+function snap({ part, point }) {
+  let best = point;
+  let nearest = 24 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+    * camera.position.distanceTo(point) / view.clientHeight;
+  const consider = (p) => {
+    const d = p.distanceTo(point);
+    if (d < nearest) { nearest = d; best = p; }
+  };
+  for (let i = 0; i < part.edges.length; i += 6) {
+    const a = new THREE.Vector3().fromArray(part.edges, i).add(part.group.position);
+    const b = new THREE.Vector3().fromArray(part.edges, i + 3).add(part.group.position);
+    const da = clip.distanceToPoint(a);
+    const db = clip.distanceToPoint(b);
+    if (da >= 0) consider(a);
+    if (db >= 0) consider(b);
+    if (da * db < 0) consider(a.clone().lerp(b, da / (da - db)));
+  }
+  return { part, point: best.clone().sub(part.group.position) };
+}
+
+let pressed = null;
+renderer.domElement.addEventListener("pointerdown", (e) => {
+  // A right click or a second finger pans, it does not pick.
+  pressed = e.isPrimary && e.button === 0 ? [e.clientX, e.clientY] : null;
+});
+renderer.domElement.addEventListener("pointerup", (e) => {
+  const still = pressed && Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) < 5;
+  pressed = null;
+  if (!still || !view.classList.contains("measuring")) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  const hit = hitAt((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2);
+  if (!hit) return;
+  if (picks.length === 2) picks = [];
+  picks.push(snap(hit));
+  draw();
+});
+$("measure").onclick = () => {
+  const on = view.classList.toggle("measuring");
+  $("measure").setAttribute("aria-pressed", on);
+  if (!on) picks = [];
+  draw();
+};
+
+function updateRuler() {
+  const at = picks.map((p) => p.point.clone().add(p.part.group.position));
+  const position = dots.geometry.attributes.position;
+  at.forEach((p, i) => position.setXYZ(i, p.x, p.y, p.z));
+  position.needsUpdate = true;
+  dots.geometry.setDrawRange(0, at.length);
+  $("distance").hidden = at.length < 2;
+  if (at.length < 2) return;
+  const d = picks[1].point.clone().sub(picks[0].point);
+  const middle = at[0].lerp(at[1], 0.5).project(camera);
+  $("distance").style.left = `${(middle.x + 1) / 2 * view.clientWidth}px`;
+  $("distance").style.top = `${(1 - middle.y) / 2 * view.clientHeight}px`;
+  const small = document.createElement("small");
+  small.textContent = ["x", "y", "z"].map((a) => `${a} ${Math.abs(d[a]).toFixed(2)}`).join("  ");
+  $("distance").replaceChildren(`${d.length().toFixed(2)} mm`, small);
+}
+
+// Drawing --------------------------------------------------------------
+
+let queued = false;
+function draw() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => {
+    queued = false;
+    updateRuler();
+    renderer.render(scene, camera);
+  });
+}
+
+function resize() {
+  renderer.setSize(view.clientWidth, view.clientHeight);
+  camera.aspect = view.clientWidth / view.clientHeight;
+  camera.updateProjectionMatrix();
+  draw();
+}
+
+function resetView() {
+  const sphere = bounds().getBoundingSphere(new THREE.Sphere());
+  const half = THREE.MathUtils.degToRad(camera.fov / 2);
+  const fit = Math.min(half, Math.atan(Math.tan(half) * camera.aspect));
+  camera.near = sphere.radius / 200;
+  camera.far = sphere.radius * 100;
+  camera.updateProjectionMatrix();
+  // Same angle as the PNG previews: elevation 25, azimuth -60 degrees.
+  const elevation = THREE.MathUtils.degToRad(25), azimuth = THREE.MathUtils.degToRad(-60);
+  camera.position.set(Math.cos(elevation) * Math.cos(azimuth),
+    Math.cos(elevation) * Math.sin(azimuth), Math.sin(elevation))
+    .multiplyScalar(sphere.radius / Math.sin(fit) * 1.05).add(sphere.center);
+  controls.target.copy(sphere.center);
+  controls.update();
+  draw();
+}
+$("reset").onclick = resetView;
+controls.addEventListener("change", draw);
+new ResizeObserver(resize).observe(view);
+resize();
+explode();
+resetView();
+</script>
+</body>
+</html>

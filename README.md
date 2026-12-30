@@ -35,6 +35,19 @@ The cat flap cover ([examples/cat_flap_cover.py](examples/cat_flap_cover.py)) wa
 
 The under-desk cable tray ([examples/desk_cable_tray.py](examples/desk_cable_tray.py)) is 400mm long, too long for a 256mm bed, so it prints as identical segments that slide into each other. The script places two segments together and asserts they neither collide nor rattle before exporting.
 
+### Assembly viewer
+
+<p align="center">
+  <img src="docs/desk_cable_tray_viewer.png" alt="Viewer page showing the two tray segments pulled apart, with a distance measured between them" width="640">
+</p>
+
+Models with several parts also get a viewer page: one HTML file that opens offline, where you can orbit, pull the parts apart, cut through them and measure. Claude reviews the same assembly as images, with cuts through the joints you name. Parts that overlap show up in red.
+
+<p align="center">
+  <img src="docs/desk_cable_tray_exploded.png" alt="Cable tray assembled and exploded" width="640">
+  <img src="docs/desk_cable_tray_sections.png" alt="Cuts through the tray joint, a screw tab and the side walls" width="640">
+</p>
+
 <p align="center">
   <img src="docs/magnet_catch_preview.png" alt="Magnetic door catch (frame side)" width="640">
   <img src="docs/magnet_strike_preview.png" alt="Magnetic door catch (door side)" width="640">
@@ -79,10 +92,13 @@ pip install -r requirements.txt
 | `SKILL.md` | Skill definition and workflow instructions for Claude |
 | `gridfinity.py` | Tested Gridfinity bin generator (base profile, stacking lip, magnets, compartments, custom pockets). Vendored next to generated scripts. |
 | `mating.py` | Fit check for parts that go together: no collision when assembled, and the joint locates instead of rattling. Vendored next to generated scripts. |
+| `assembly.py` | Exports a `cq.Assembly` for the viewer: assembled positions, exploded offsets, section planes. Vendored next to generated scripts. |
+| `render_assembly.py` | Turns that export into the viewer page (from `assembly_viewer.html`) and the exploded and section PNGs. |
+| `vendor/three/` | [three.js](https://threejs.org/) (MIT), inlined in every viewer page. |
 | `outline_from_scan.py` | Extracts a pocket outline from a 3D scan of an object (align, scale, slice, union), ready for `add_polygon_pocket`. |
 | `examples/` | Example model scripts: Gridfinity bins (D110 cradle, MX Master 3 diagonal bin), cat flap cover plate, segmented desk cable tray. |
 | `preview.py` | Headless STL to 6-view PNG renderer (trimesh + pyrender). Use `--strict` to fail on non-watertight meshes. |
-| `run_cadquery_model.py` | Subprocess wrapper that runs a CadQuery script, captures errors, optionally renders the preview, checks each part against the printer's build volume (`--bed a1`), reports overhangs that may need support, and emits a JSON result so Claude can self-correct in a loop. |
+| `run_cadquery_model.py` | Subprocess wrapper that runs a CadQuery script, captures errors, optionally renders the preview, checks each part against the printer's build volume (`--bed a1`), reports overhangs that may need support, renders assemblies, and emits a JSON result so Claude can self-correct in a loop. |
 | `mesh_io.py` | STL loading with validation (no pyrender dependency). Used by the wrapper and converter. |
 | `stl_to_3mf.py` | Standalone STL to 3MF converter for Bambu Studio / PrusaSlicer. |
 | `design-review.md` | Visual inspection checklist and printability analysis |
@@ -90,7 +106,7 @@ pip install -r requirements.txt
 
 ## License
 
-The skill and scripts are licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). Free to use, modify, and distribute for noncommercial purposes.
+The skill and scripts are licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). Free to use, modify, and distribute for noncommercial purposes. three.js in `vendor/three/` keeps its own [MIT license](vendor/three/LICENSE).
 
 ---
 

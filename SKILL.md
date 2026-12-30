@@ -116,7 +116,7 @@ Build the model in phases. At each phase, export an STL, render a preview, self-
 ```bash
 python3 run_cadquery_model.py model.py --preview --strict --bed a1
 ```
-This executes `model.py`, finds the STL it wrote, renders the multi-view preview, and emits a JSON result with `success`, `stdout`, `stderr`, `stl`, `preview`, `watertight`, `bboxes` (measured X/Y/Z of each STL, in mm), `overhangs` (surfaces of each STL that may need support, with their position) and `fits_bed`. With `--strict`, a non-watertight mesh is a hard failure. With `--bed`, a part that does not fit the build volume (90° rotation allowed, 5mm kept free per side) is a hard failure; it takes a printer name (`a1`, `a1mini`, `p1s`, `x1c`, `h2d`, `mk4`, `mini`, `core1`, `ender3`, `k1`, full list in `mesh_io.PRINTER_BEDS`) or `WxDxH` in mm. Use this as the default loop: if `success` is false, read the `stderr` field to fix the CadQuery script, then re-run. Compare `bboxes` with the dimensions you meant to build, and check each region in `overhangs` against "Overhang Detection" in `design-review.md`.
+This executes `model.py`, finds the STL it wrote, renders the multi-view preview, and emits a JSON result with `success`, `stdout`, `stderr`, `stl`, `preview`, `watertight`, `bboxes` (measured X/Y/Z of each STL, in mm), `overhangs` (surfaces of each STL that may need support, with their position), `assemblies` (see Multi-Part Models) and `fits_bed`. With `--strict`, a non-watertight mesh is a hard failure. With `--bed`, a part that does not fit the build volume (90° rotation allowed, 5mm kept free per side) is a hard failure; it takes a printer name (`a1`, `a1mini`, `p1s`, `x1c`, `h2d`, `mk4`, `mini`, `core1`, `ender3`, `k1`, full list in `mesh_io.PRINTER_BEDS`) or `WxDxH` in mm. Use this as the default loop: if `success` is false, read the `stderr` field to fix the CadQuery script, then re-run. Compare `bboxes` with the dimensions you meant to build, and check each region in `overhangs` against "Overhang Detection" in `design-review.md`.
 
 **Rendering only (when the STL already exists):**
 ```bash
@@ -375,6 +375,32 @@ check_mating(box, lid.translate((0, 0, box_h)), clearance=fit_clearance,
 
 List only the axes the joint itself must hold. Leave out an axis that screws, glue or gravity take care of.
 
+**Show the parts together.** For any model with two or more parts, also copy the bundled `assembly.py` next to the script and declare the assembled position with `cq.Assembly`:
+
+```python
+from assembly import export_assembly
+
+asm = cq.Assembly(name="Sensor box")
+asm.add(box, name="box")
+asm.add(pcb, name="pcb", loc=cq.Location((0, 0, standoff_h)))
+asm.add(lid, name="lid", loc=cq.Location((0, 0, box_h)))
+export_assembly(asm, "sensor_box.assembly.json",
+                explode={"pcb": (0, 0, 35), "lid": (0, 0, 60)},
+                sections=[("x", 0), ("y", screw_y)])
+```
+
+- Include bought parts (PCB, screws, magnets, the phone) as simple solids, so you can see that they fit. They need no STL.
+- `explode` is how far each part moves, in mm, in the direction it comes off. Without it parts spread from the middle, which suits a stack but pulls screws out sideways.
+- `sections` are the planes worth checking: through each joint, screw boss and clip. Without it, the middle of each axis.
+
+With `--preview`, each entry of `assemblies` in the JSON then has:
+- `exploded` and `sections`: two PNG sheets. **View both** and check them against "Assemblies" in `design-review.md`.
+- `viewer`: one HTML file that opens offline in a browser, with orbit, explode, section and measure. **Give it to the user** with the previews, and suggest what to look at ("drag the X section to see the clip").
+
+To cut somewhere else without editing the script: `python3 render_assembly.py sensor_box.assembly.json --section x=12.5`.
+
+The sections only show the planes you cut. `check_mating` tests the whole volume, so keep using both.
+
 ### Parts larger than the bed
 
 When `--bed` rejects a part, try in this order:
@@ -458,4 +484,5 @@ Before delivering a model, verify:
 - [ ] **Bounding box dimensions match requirements** (`bboxes` in the wrapper JSON)
 - [ ] Every part fits the user's printer (`--bed` passed)
 - [ ] Mating parts checked for collision and capture (multi-part only)
+- [ ] Exploded and section sheets inspected, viewer page delivered (multi-part only)
 - [ ] Both STL and preview PNG delivered to user

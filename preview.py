@@ -84,14 +84,13 @@ def _nice_spacing(extent):
     return 200
 
 
-def _build_grid(tm):
+def _build_grid(bounds):
     """Create a ground-plane grid mesh at the bottom of the object.
 
     Returns (ground_plane_trimesh, grid_lines_trimesh).
     """
-    bounds = tm.bounds  # shape (2, 3): [[min_x,y,z], [max_x,y,z]]
     z_floor = bounds[0][2]
-    cx, cy = tm.bounding_box.centroid[:2]
+    cx, cy = (bounds[0][:2] + bounds[1][:2]) / 2
 
     extent = max(bounds[1][0] - bounds[0][0], bounds[1][1] - bounds[0][1])
     spacing = _nice_spacing(extent)
@@ -146,16 +145,11 @@ def _build_grid(tm):
     return ground, grid_lines
 
 
-def _build_scene(tm, include_ground=True):
-    """Create a pyrender scene containing the mesh, lights, and optionally ground.
-
-    Returns (scene, bounding_sphere_radius, center, ground_node, grid_node).
-    ground_node/grid_node are None if include_ground is False.
-    """
+def _model_mesh(tm):
+    """The single part of a preview, in blue."""
     # Compute smooth vertex normals so Phong shading looks good
     tm.fix_normals()
-
-    mesh = pyrender.Mesh.from_trimesh(
+    return pyrender.Mesh.from_trimesh(
         tm,
         smooth=True,
         material=pyrender.MetallicRoughnessMaterial(
@@ -166,17 +160,23 @@ def _build_scene(tm, include_ground=True):
         ),
     )
 
+
+def _build_scene(meshes, bounds, include_ground=True):
+    """Create a pyrender scene with the meshes, lights, and optionally ground.
+
+    `bounds` (min and max corner) sets the framing and the size of the ground.
+    Returns (scene, bounding_sphere_radius, center).
+    """
     scene = pyrender.Scene(
         bg_color=[0.90, 0.90, 0.92, 1.0],  # neutral light gray
         ambient_light=[0.3, 0.3, 0.3],
     )
-    scene.add(mesh)
+    for mesh in meshes:
+        scene.add(mesh)
 
     # Ground grid (skipped for below-horizon views to avoid occluding the model)
-    ground_node = None
-    grid_node = None
     if include_ground:
-        ground, grid_lines = _build_grid(tm)
+        ground, grid_lines = _build_grid(bounds)
         ground_mat = pyrender.MetallicRoughnessMaterial(
             baseColorFactor=[0.82, 0.82, 0.84, 1.0],
             metallicFactor=0.0,
@@ -187,8 +187,8 @@ def _build_scene(tm, include_ground=True):
             metallicFactor=0.0,
             roughnessFactor=0.9,
         )
-        ground_node = scene.add(pyrender.Mesh.from_trimesh(ground, material=ground_mat, smooth=False))
-        grid_node = scene.add(pyrender.Mesh.from_trimesh(grid_lines, material=grid_mat, smooth=False))
+        scene.add(pyrender.Mesh.from_trimesh(ground, material=ground_mat, smooth=False))
+        scene.add(pyrender.Mesh.from_trimesh(grid_lines, material=grid_mat, smooth=False))
 
     # Four-point lighting: three from above + one from below so the
     # bottom view (Z-) isn't in total shadow.
@@ -201,10 +201,10 @@ def _build_scene(tm, include_ground=True):
         scene.add(light, pose=pose)
 
     # Bounding sphere for camera framing
-    center = tm.bounding_box.centroid
-    radius = np.linalg.norm(tm.bounding_box.extents) / 2.0
+    center = (bounds[0] + bounds[1]) / 2
+    radius = np.linalg.norm(bounds[1] - bounds[0]) / 2.0
 
-    return scene, radius, center, ground_node, grid_node
+    return scene, radius, center
 
 
 # ---------------------------------------------------------------------------
@@ -253,20 +253,28 @@ def _add_edges(color, depth, strength=0.6):
     return np.clip(result, 0, 255).astype(np.uint8)
 
 
+YFOV = math.radians(35)
+ISO_VIEW = (25, -60)  # elevation, azimuth
+
+
+def _camera_pose(radius, center, elev, azim):
+    """Pose of a camera that frames a sphere of `radius` around `center`."""
+    distance = radius / math.sin(YFOV / 2) * 1.15  # slight padding
+    pose = _rotation_matrix(elev, azim)
+    pose[0:3, 3] = center + pose[0:3, 2] * distance
+    return pose
+
+
 def _render_frame(scene, radius, center, elev, azim, renderer):
     """Render one frame from an existing scene.
 
     Adds a camera, renders, then removes the camera so the scene can be
     reused for additional views without rebuilding.
     """
-    yfov = math.radians(35)
-    cam = pyrender.PerspectiveCamera(yfov=yfov)
-    distance = radius / math.sin(yfov / 2) * 1.15  # slight padding
-
-    cam_pose = _rotation_matrix(elev, azim)
-    cam_pose[0:3, 3] = center + cam_pose[0:3, 2] * distance
-
-    cam_node = scene.add(cam, pose=cam_pose)
+    # The default near plane (0.05 mm) leaves depth steps of about 1 mm on a
+    # 400 mm model, which _add_edges then draws as speckle.
+    cam = pyrender.PerspectiveCamera(yfov=YFOV, znear=radius * 0.1)
+    cam_node = scene.add(cam, pose=_camera_pose(radius, center, elev, azim))
     try:
         color, depth = renderer.render(scene)
     except Exception as e:
@@ -281,9 +289,14 @@ def _render_frame(scene, radius, center, elev, azim, renderer):
     return Image.fromarray(color)
 
 
-def render_view(tm, elev, azim, width=DEFAULT_VIEW_SIZE, height=DEFAULT_VIEW_SIZE):
-    """Render the mesh from a specific angle. Returns a PIL Image."""
-    scene, radius, center, _, _ = _build_scene(tm)
+def render_meshes(meshes, bounds, elev, azim, width=DEFAULT_VIEW_SIZE,
+                  height=DEFAULT_VIEW_SIZE, include_ground=False):
+    """Render pyrender meshes, framed on `bounds` (min and max corner).
+
+    Returns a PIL Image and a function from a 3D point to its pixel, for
+    drawing on top of the image.
+    """
+    scene, radius, center = _build_scene(meshes, bounds, include_ground)
     renderer = None
     try:
         renderer = pyrender.OffscreenRenderer(width, height)
@@ -291,10 +304,25 @@ def render_view(tm, elev, azim, width=DEFAULT_VIEW_SIZE, height=DEFAULT_VIEW_SIZ
     finally:
         if renderer is not None:
             renderer.delete()
+
+    to_camera = np.linalg.inv(_camera_pose(radius, center, elev, azim))
+    focal = height / 2 / math.tan(YFOV / 2)
+
+    def project(point):
+        x, y, z, _ = to_camera @ [*point, 1.0]
+        return width / 2 + focal * x / -z, height / 2 - focal * y / -z
+
+    return img, project
+
+
+def render_view(tm, elev, azim, width=DEFAULT_VIEW_SIZE, height=DEFAULT_VIEW_SIZE):
+    """Render the mesh from a specific angle. Returns a PIL Image."""
+    img, _ = render_meshes([_model_mesh(tm)], tm.bounds, elev, azim,
+                           width, height, include_ground=True)
     return img
 
 
-def _get_font(size=14):
+def get_font(size=14):
     """Try to load a nice sans-serif font, falling back to PIL default."""
     candidates = [
         "/System/Library/Fonts/Helvetica.ttc",
@@ -337,15 +365,15 @@ def _info_lines(tm):
 
 def render_single(tm, output_path, title="Model Preview", width=_SINGLE_WIDTH, height=_SINGLE_HEIGHT):
     """Render a single isometric view with title and footer."""
-    img = render_view(tm, elev=25, azim=-60, width=width, height=height)
+    img = render_view(tm, *ISO_VIEW, width=width, height=height)
 
     # Add title + footer
     canvas = Image.new("RGB", (img.width, img.height + 100), "white")
     canvas.paste(img, (0, 40))
     draw = ImageDraw.Draw(canvas)
 
-    title_font = _get_font(20)
-    info_font = _get_font(13)
+    title_font = get_font(20)
+    info_font = get_font(13)
     line1, line2 = _info_lines(tm)
 
     draw.text((canvas.width // 2, 10), title, fill="black", font=title_font, anchor="mt")
@@ -365,7 +393,7 @@ def render_multi_view(tm, output_path, title="Model Preview", subtitle=None, vie
     Builds the scene once and reuses a single renderer for all views.
     """
     views = [
-        (25,  -60, "Isometric"),
+        (*ISO_VIEW, "Isometric"),
         (5,   -90, "Front (Y-)"),
         (5,     0, "Right (X+)"),
         (25,  120, "Back Isometric"),
@@ -373,8 +401,9 @@ def render_multi_view(tm, output_path, title="Model Preview", subtitle=None, vie
         (-90, -90, "Bottom (Z-)"),
     ]
 
-    scene, radius, center, _, _ = _build_scene(tm, include_ground=True)
-    scene_bottom, _, _, _, _ = _build_scene(tm, include_ground=False)
+    mesh = _model_mesh(tm)
+    scene, radius, center = _build_scene([mesh], tm.bounds)
+    scene_bottom, _, _ = _build_scene([mesh], tm.bounds, include_ground=False)
     renderer = None
     try:
         renderer = pyrender.OffscreenRenderer(view_size, view_size)
@@ -400,10 +429,10 @@ def render_multi_view(tm, output_path, title="Model Preview", subtitle=None, vie
     canvas = Image.new("RGB", (w, h), "white")
     draw = ImageDraw.Draw(canvas)
 
-    title_font = _get_font(20)
-    subtitle_font = _get_font(14)
-    label_font = _get_font(14)
-    info_font = _get_font(13)
+    title_font = get_font(20)
+    subtitle_font = get_font(14)
+    label_font = get_font(14)
+    info_font = get_font(13)
 
     # Title + optional subtitle
     draw.text((w // 2, 12), title, fill="black", font=title_font, anchor="mt")

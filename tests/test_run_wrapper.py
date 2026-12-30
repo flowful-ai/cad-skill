@@ -1,23 +1,8 @@
-import json
 import os
 import subprocess
 import sys
 
-import pytest
-
-WRAPPER = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "run_cadquery_model.py",
-)
-
-
-def run(script_path, *extra_args):
-    result = subprocess.run(
-        [sys.executable, WRAPPER, str(script_path), *extra_args],
-        capture_output=True, text=True,
-    )
-    data = json.loads(result.stdout) if result.stdout.strip() else None
-    return result.returncode, data
+from conftest import WRAPPER, run, skip_without_opengl
 
 
 def test_happy_path(good_script):
@@ -56,7 +41,7 @@ def test_json_shape_keys(good_script):
     expected = {
         "success", "script", "stls", "stl", "previews", "preview",
         "threemfs", "threemf", "steps", "step", "watertight",
-        "bboxes", "fits_bed", "overhangs", "stdout", "stderr", "returncode",
+        "bboxes", "fits_bed", "overhangs", "assemblies", "stdout", "stderr", "returncode",
     }
     assert expected.issubset(data.keys())
 
@@ -73,8 +58,7 @@ def test_step_discovered(step_script):
 
 def test_preview_renders_png(good_script):
     rc, data = run(good_script, "--preview")
-    if os.name == "nt" and "OpenGL 2.0 is required" in data["stderr"]:
-        pytest.skip("no GPU driver, as on GitHub's Windows runners")
+    skip_without_opengl(data["stderr"])
     assert rc == 0, data["stderr"]
     assert len(data["previews"]) == 1
     assert os.path.exists(data["previews"][0])
