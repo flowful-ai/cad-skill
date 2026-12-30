@@ -17,7 +17,7 @@ After generating a model, ALWAYS run the preview-analyze-iterate loop before del
 
 ```bash
 # Install dependencies (first time only)
-pip install trimesh pyrender Pillow
+pip install trimesh vtk Pillow
 
 # Generate multi-view preview
 python3 preview.py model.stl preview.png --views multi

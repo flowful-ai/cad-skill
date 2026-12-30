@@ -25,9 +25,9 @@ import sys
 
 
 def convert(stl_path, out_path=None):
-    # Lazy import of mesh_io (trimesh + numpy only, no pyrender) keeps
+    # Lazy import of mesh_io (trimesh + numpy only, no VTK) keeps
     # `import stl_to_3mf` cheap and keeps this CLI headless-safe: the tool
-    # promises "trimesh + lxml" and must not pull in pyrender / PyOpenGL.
+    # promises "trimesh + lxml" and must not pull in VTK.
     import mesh_io
 
     if out_path is None:

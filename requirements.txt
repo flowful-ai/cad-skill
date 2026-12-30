@@ -6,7 +6,8 @@ cadquery>=2.8,<3
 # model has exported, so a good run looks failed (CadQuery/cadquery#1911).
 casadi>=3.8.1,<4
 trimesh>=4.0,<5
-pyrender>=0.1.45,<0.2
+networkx>=3,<4  # trimesh needs it to write 3MF
+vtk>=9.6,<10  # already installed by cadquery
 Pillow>=13,<14
 numpy>=1.24,<3
 lxml>=4.9,<7
