@@ -265,3 +265,18 @@ def test_wrapper_renders_assemblies(cup_script, opengl):
     assert os.path.exists(entry["viewer"])
     assert data["success"] is True
     assert os.path.exists(entry["exploded"]) and os.path.exists(entry["sections"])
+    assert data["viewers"] == [entry["viewer"]]  # none for the STL of its part
+
+
+def test_wrapper_makes_a_page_without_an_assembly(good_script, opengl):
+    assert run(good_script)[1]["viewers"] == []
+    _, data = run(good_script, "--preview")
+    assert data["success"] is True
+    [page] = data["viewers"]
+    assert os.path.basename(page) == "good_model_viewer.html"
+    with open(page, encoding="utf-8") as f:
+        block = re.search(r'id="assembly">(.*?)</script>', f.read(), re.S)[1]
+    shown = json.loads(block)
+    assert shown["title"] == "Good model"
+    [mesh] = render_assembly.part_meshes(shown)
+    assert mesh.is_watertight and mesh.volume == pytest.approx(1000)

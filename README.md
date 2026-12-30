@@ -9,7 +9,7 @@ Describe a part to [Claude Code](https://docs.anthropic.com/en/docs/claude-code)
   <img src="docs/desk_cable_tray_viewer.png" alt="Assembly viewer with two cable tray segments pulled apart and a distance measured between them" width="62%">
 </p>
 
-[Installation](#installation) · [Usage](#usage) · [What gets checked](#what-gets-checked) · [Assembly viewer](#assembly-viewer) · [Examples](#examples) · [Files](#files)
+[Installation](#installation) · [Usage](#usage) · [What gets checked](#what-gets-checked) · [Viewer page](#viewer-page) · [Examples](#examples) · [Files](#files)
 
 ## Installation
 
@@ -60,11 +60,11 @@ If your request doesn't mention printing or CAD, start it with `/parametric-3d-p
 
 These checks cover geometry, not strength. Test anything that carries weight.
 
-## Assembly viewer
+## Viewer page
 
-A model with several parts comes with a viewer page: one HTML file that opens offline. Orbit around it, pull the parts apart, cut through them and measure between two points.
+Every model comes with a viewer page: one HTML file that opens offline. Orbit around the model, cut through it and measure between two points. If it has several parts, you can also pull them apart.
 
-Claude reviews the same assembly as images: an exploded view with numbered parts, and cuts through the places that matter. For the cable tray, those are the joint, a screw tab and the side walls. Overlapping parts would show in red.
+Claude reviews the model as images. For an assembly, those are an exploded view with numbered parts, and cuts through the places that matter. For the cable tray, that means the joint, a screw tab and the side walls. Overlapping parts would show in red.
 
 <p align="center">
   <img src="docs/desk_cable_tray_exploded.png" alt="Cable tray assembled and exploded" width="70%">
@@ -101,7 +101,7 @@ The story behind the skill: [I Taught Claude to Design 3D-Printable Parts. Here'
 | `threads.py` | Printable screw threads for jars, lids and knobs, as a matching pair. Vendored next to generated scripts. |
 | `joints.md` | How to design snap-fits, screw threads and print-in-place hinges. |
 | `assembly.py` | Exports a `cq.Assembly` for the viewer: assembled positions, exploded offsets, section planes. Vendored next to generated scripts. |
-| `render_assembly.py` | Turns that export into the viewer page (from `assembly_viewer.html`) and the exploded and section PNGs. |
+| `render_assembly.py` | Turns that export, or a single STL, into the viewer page (from `assembly_viewer.html`) and the exploded and section PNGs. |
 | `vendor/three/` | [three.js](https://threejs.org/) (MIT), inlined in every viewer page. |
 | `outline_from_scan.py` | Extracts a pocket outline from a 3D scan of an object (align, scale, slice, union), ready for `add_polygon_pocket`. |
 | `examples/` | Example model scripts: Gridfinity bins (D110 cradle, MX Master 3 diagonal bin), cat flap cover plate, segmented desk cable tray, jar with a screw lid, box with a snap lid. |

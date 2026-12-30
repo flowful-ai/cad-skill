@@ -120,14 +120,14 @@ Build the model in phases. At each phase, export an STL, render a preview, self-
 ```bash
 python3 run_cadquery_model.py model.py --preview --strict --bed a1
 ```
-This executes `model.py`, finds the STL it wrote, renders the multi-view preview, and emits a JSON result with `success`, `stdout`, `stderr`, `stl`, `preview`, `watertight`, `bboxes` (measured X/Y/Z of each STL, in mm), `overhangs` (surfaces of each STL that may need support, with their position), `assemblies` (see Multi-Part Models) and `fits_bed`. With `--strict`, a non-watertight mesh is a hard failure. With `--bed`, a part that does not fit the build volume (90° rotation allowed, 5mm kept free per side) is a hard failure; it takes a printer name (`a1`, `a1mini`, `p1s`, `x1c`, `h2d`, `mk4`, `mini`, `core1`, `ender3`, `k1`, full list in `mesh_io.PRINTER_BEDS`) or `WxDxH` in mm. Use this as the default loop: if `success` is false, read the `stderr` field to fix the CadQuery script, then re-run. Compare `bboxes` with the dimensions you meant to build, and check each region in `overhangs` against "Overhang Detection" in `design-review.md`.
+This executes `model.py`, finds the STL it wrote, renders the multi-view preview, and emits a JSON result with `success`, `stdout`, `stderr`, `stl`, `preview`, `viewers`, `watertight`, `bboxes` (measured X/Y/Z of each STL, in mm), `overhangs` (surfaces of each STL that may need support, with their position), `assemblies` (see Multi-Part Models) and `fits_bed`. With `--strict`, a non-watertight mesh is a hard failure. With `--bed`, a part that does not fit the build volume (90° rotation allowed, 5mm kept free per side) is a hard failure; it takes a printer name (`a1`, `a1mini`, `p1s`, `x1c`, `h2d`, `mk4`, `mini`, `core1`, `ender3`, `k1`, full list in `mesh_io.PRINTER_BEDS`) or `WxDxH` in mm. Use this as the default loop: if `success` is false, read the `stderr` field to fix the CadQuery script, then re-run. Compare `bboxes` with the dimensions you meant to build, and check each region in `overhangs` against "Overhang Detection" in `design-review.md`.
 
 **Rendering only (when the STL already exists):**
 ```bash
 python3 preview.py model.stl preview.png --views multi
 ```
 
-Then view the preview image, self-review it against the checklist in `design-review.md`, and fix any issues you spot **before** showing it to the user.
+The images are for you to check, the page in `viewers` is for the user: one HTML file per model that opens offline in a browser, to orbit, cut and measure. View the preview image, self-review it against the checklist in `design-review.md`, and fix any issues you spot **before** showing it to the user.
 
 ---
 
@@ -159,7 +159,7 @@ Apply finishing touches: fillets, chamfers, edge cleanup. Do a full printability
 2. Export final STL and render preview
 3. **Full self-review** using the complete checklist from `design-review.md`: visual inspection, dimensional verification, printability analysis
 4. Fix any issues found, re-export if needed
-5. **Deliver to the user**: final STL + preview image + print recommendations (orientation, supports, infill, material notes)
+5. **Deliver to the user**: final STL + preview image + viewer page + print recommendations (orientation, supports, infill, material notes)
 
 ---
 
@@ -405,7 +405,7 @@ export_assembly(asm, "sensor_box.assembly.json",
 
 With `--preview`, each entry of `assemblies` in the JSON then has:
 - `exploded` and `sections`: two PNG sheets. **View both** and check them against "Assemblies" in `design-review.md`.
-- `viewer`: one HTML file that opens offline in a browser, with orbit, explode, section and measure. **Give it to the user** with the previews, and suggest what to look at ("drag the X section to see the clip").
+- `viewer`: the page for the user, here with all parts in place and an explode slider. **Give it to the user** with the previews, and suggest what to look at ("drag the X section to see the clip").
 
 To cut somewhere else without editing the script: `python3 render_assembly.py sensor_box.assembly.json --section x=12.5`. It writes a PNG of its own and leaves the other files alone.
 
@@ -495,5 +495,5 @@ Before delivering a model, verify:
 - [ ] Every part fits the user's printer (`--bed` passed)
 - [ ] Every part is one valid solid (`isValid()`, `solids().size() == 1`)
 - [ ] Mating parts checked for collision and capture, and moving ones with `check_motion` (multi-part only)
-- [ ] Exploded and section sheets inspected, viewer page delivered (multi-part only)
-- [ ] Both STL and preview PNG delivered to user
+- [ ] Exploded and section sheets inspected (multi-part only)
+- [ ] STL, preview PNG and viewer page delivered to user

@@ -55,7 +55,7 @@
 <div id="view"><div id="distance" hidden></div></div>
 <aside>
   <h1>__TITLE__</h1>
-  <section>
+  <section data-several>
     <h2><label for="explode">Explode</label><output id="explode-value"></output></h2>
     <input id="explode" type="range" min="0" max="100" value="0">
   </section>
@@ -71,10 +71,10 @@
   <section>
     <h2>Measure</h2>
     <div class="row"><button id="measure" aria-pressed="false">Pick two points</button></div>
-    <p>Snaps to corners and cut edges. Distances are for the assembled position,
-       even in the exploded view.</p>
+    <p>Snaps to corners and cut edges. <span data-several>Distances are for the
+       assembled position, even in the exploded view.</span></p>
   </section>
-  <section>
+  <section data-several>
     <h2>Parts</h2>
     <div id="parts"></div>
   </section>
@@ -176,6 +176,9 @@ assembly.parts.forEach((part, i) => {
   label.append(box, swatch, part.name);
   $("parts").append(label);
 });
+
+if (parts.length === 1)
+  for (const e of document.querySelectorAll("[data-several]")) e.hidden = true;
 
 function bounds() {
   const all = new THREE.Box3();

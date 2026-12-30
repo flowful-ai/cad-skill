@@ -12,7 +12,8 @@ Usage:
     python3 render_assembly.py model.assembly.json --html-only   # no OpenGL needed
 
 `run_cadquery_model.py --preview` does this for every assembly a script
-writes. The page is a single file with three.js inlined, so it opens offline.
+writes, and makes the page for models without one straight from their STL.
+The page is a single file with three.js inlined, so it opens offline.
 """
 import argparse
 import base64
@@ -26,7 +27,7 @@ import sys
 import numpy as np
 import trimesh
 
-from assembly import SUFFIX
+from assembly import PALETTE, SUFFIX
 from mesh_io import clean_mesh
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,6 +37,14 @@ THREE = os.path.join(HERE, "vendor", "three")
 def load_assembly(path):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
+
+
+def single_part(tm, title):
+    """The data of an assembly with one part, from a mesh, for write_html."""
+    return {"title": title, "sections": [], "parts": [{
+        "name": title, "color": PALETTE[0], "offset": [0, 0, 0],
+        "positions": base64.b64encode(tm.vertices.astype("<f4").tobytes()).decode(),
+        "indices": base64.b64encode(tm.faces.astype("<u4").tobytes()).decode()}]}
 
 
 def part_meshes(data):

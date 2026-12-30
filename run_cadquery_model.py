@@ -23,6 +23,8 @@ Emits a single JSON object to stdout (key order matches the emitted JSON):
       "stl": "a.stl",                       # newest, for single-file convenience
       "previews": ["a_preview.png", ...],   # one per STL when --preview is set
       "preview": "a_preview.png",           # newest, for single-file convenience
+      "viewers": ["a_viewer.html", ...],    # pages for the user, with --preview: one per
+                                            # assembly, or per STL if there is no assembly
       "threemfs": ["a.3mf", "b.3mf"],       # every .3mf produced by the script
       "threemf": "a.3mf",                   # newest, for single-file convenience
       "steps": ["a.step", "b.step"],        # every .step produced by the script
@@ -99,7 +101,7 @@ def _new_files_by_ext(script_dir, after_mtime, exts):
     }
 
 
-def _process_stls(stls, views, strict, want_preview, bed=None):
+def _process_stls(stls, views, strict, want_preview, bed=None, want_page=False):
     """Load each STL once and optionally render a preview + check watertightness.
 
     Single pass so an STL is never loaded twice when both outputs are
@@ -117,14 +119,17 @@ def _process_stls(stls, views, strict, want_preview, bed=None):
     A failure on one STL does not stop the others: every STL is loaded,
     measured and bed-checked, so one run reports every problem at once.
 
-    Returns a dict with previews, watertights, bboxes, overhangs (lists),
+    With `want_page`, each STL also gets a viewer page. It is written before
+    the preview because it needs no OpenGL.
+
+    Returns a dict with previews, viewers, watertights, bboxes, overhangs (lists),
     fits_bed (bool or None, None when a part could not be measured) and error
     (str or None, all problems joined). The caller surfaces the error
     into result["stderr"].
     """
     import mesh_io  # trimesh + numpy only
 
-    out = {"previews": [], "watertights": [], "bboxes": [],
+    out = {"previews": [], "viewers": [], "watertights": [], "bboxes": [],
            "overhangs": [], "fits_bed": None, "error": None}
     errors, misfits = [], []
     unmeasured = False
@@ -151,6 +156,14 @@ def _process_stls(stls, views, strict, want_preview, bed=None):
         if strict and not watertight:
             errors.append(f"Mesh {stl} is not watertight (--strict set).")
             continue  # no preview of a mesh --strict rejects
+
+        if want_page:
+            import render_assembly
+            name = os.path.splitext(os.path.basename(stl))[0]
+            title = name.replace("_", " ").capitalize()
+            out["viewers"].append(render_assembly.write_html(
+                render_assembly.single_part(tm, title),
+                _sibling(stl, "_viewer.html")))
 
         if want_preview:
             import preview  # heavy: trimesh + VTK, only here
@@ -214,7 +227,8 @@ def main():
     parser.add_argument("script", help="Path to the CadQuery .py file")
     parser.add_argument("--preview", action="store_true",
                         help="Render a multi-view preview PNG for every STL the script wrote, "
-                             "and a viewer page and PNG sheets for every assembly")
+                             "PNG sheets for every assembly, and a viewer page for each "
+                             "assembly, or for each STL if there is no assembly")
     parser.add_argument("--strict", action="store_true",
                         help="Fail with exit code 1 if any STL is not watertight, "
                              "or if the script produced no STL at all")
@@ -245,6 +259,7 @@ def main():
         "stl": None,
         "previews": [],
         "preview": None,
+        "viewers": [],
         "threemfs": [],
         "threemf": None,
         "steps": [],
@@ -307,8 +322,10 @@ def main():
         processed = _process_stls(
             result["stls"], args.views, args.strict,
             want_preview=args.preview, bed=bed,
+            want_page=args.preview and not assemblies,
         )
         result["previews"] = processed["previews"]
+        result["viewers"] = processed["viewers"]
         result["bboxes"] = processed["bboxes"]
         result["fits_bed"] = processed["fits_bed"]
         result["overhangs"] = processed["overhangs"]
@@ -320,6 +337,7 @@ def main():
 
     # Last, so that a failed render does not hide the checks above.
     result["assemblies"], errors = _process_assemblies(assemblies, args.preview)
+    result["viewers"] += [a["viewer"] for a in result["assemblies"] if a["viewer"]]
     for error in errors:
         _append_stderr(result, error)
         result["success"] = False
