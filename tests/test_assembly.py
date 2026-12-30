@@ -56,6 +56,20 @@ def test_unnamed_sub_assembly_is_left_out_of_names(tmp_path):
     assert (lid["name"], lid["offset"]) == ("lid", [0, 0, 9])
 
 
+def test_assembly_name_with_a_slash(tmp_path):
+    asm = cq.Assembly(name="Box w/ lid").add(CUP, name="cup").add(LID, name="lid")
+    data = export(tmp_path, asm, explode={"lid": (0, 0, 9)})
+    assert data["title"] == "Box w/ lid"
+    assert [p["name"] for p in data["parts"]] == ["cup", "lid"]
+
+
+def test_no_sections_means_no_sheet(tmp_path):
+    data = export(tmp_path, cup_and_lid(), sections=[])
+    sheet = tmp_path / "sections.png"
+    assert render_assembly.render_sections(data, str(sheet)) is None
+    assert not sheet.exists()
+
+
 def test_export_leaves_the_stl_mesh_alone(tmp_path):
     def triangles(exported_first):
         part = cq.Workplane("XY").cylinder(20, 10).edges().fillet(3)
