@@ -36,7 +36,8 @@ Emits a single JSON object to stdout (key order matches the emitted JSON):
       "assemblies": [{"data": "a.assembly.json",             # every assembly written.
                       "viewer": "a_viewer.html",             # The other three are null
                       "exploded": "a_exploded_preview.png",  # without --preview or when
-                      "sections": "a_sections_preview.png"}],  # rendering failed.
+                      "sections": "a_sections_preview.png"}],  # rendering failed;
+                                                               # "sections" also for sections=[].
       "stdout": "...",
       "stderr": "...",
       "returncode": 0,                      # -1 on timeout / spawn failure
