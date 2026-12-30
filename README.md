@@ -72,6 +72,39 @@ python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+## Checking hole spacing after export
+
+A watertight part can fit the printer and still miss its mounting holes. Try this as `plate.py` in a scratch checkout. The drawing calls for 40 ±0.05 mm between centres. Moving each hole out by 0.04 mm puts each centre within tolerance but the pair 0.08 mm too far apart.
+
+```python
+import cadquery as cq
+
+pitch = 40.08
+plate = (cq.Workplane("XY").box(60, 40, 6)
+         .faces(">Z").workplane()
+         .pushPoints([(-pitch / 2, 0), (pitch / 2, 0)]).hole(5))
+cq.exporters.export(plate, f"plate-{pitch:.2f}.stl", tolerance=0.01, angularTolerance=0.2)
+```
+
+Keep the drawing independent of `pitch`. Save it as `plate.json` for an optional check of the exported STL with [Mesh Repair MCP](https://github.com/alphadl/mesh-repair-mcp):
+
+```json
+{
+  "expected_holes": [
+    {"center": [-20, 0], "diameter": 5, "tolerance": 0.05},
+    {"center": [20, 0], "diameter": 5, "tolerance": 0.05}
+  ],
+  "expected_hole_spacing": {"distance": 40, "tolerance": 0.05}
+}
+```
+
+```bash
+python run_cadquery_model.py plate.py --strict --bed a1
+uvx --from mesh-repair-mcp==0.7.0 mesh-repair check plate-40.08.stl --contract plate.json --json
+```
+
+The first command succeeds. The second exits 1 on spacing. Change `pitch` to `40.00`, rerun the wrapper and check `plate-40.00.stl` against the **same** JSON. Both files fit the bed. Only the second meets the spacing requirement.
+
 ## Files
 
 | File | Purpose |
