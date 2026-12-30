@@ -1,7 +1,7 @@
 import cadquery as cq
 import pytest
 
-from mating import MatingError, check_mating, overlap
+from mating import MatingError, check_mating, check_motion, overlap
 
 
 def _socket(gap):
@@ -39,3 +39,15 @@ def test_unheld_axis_reported():
     # Nothing stops the block sliding along Y: asking for Y must fail.
     with pytest.raises(MatingError, match="y"):
         check_mating(_socket(20.6), BLOCK, clearance=0.3, axes=("y",))
+
+
+def _swing(part, deg):
+    return part.rotate((-10, 0, 5), (-10, 1, 5), deg)
+
+
+def test_motion_finds_a_collision_the_assembled_position_hides():
+    socket = _socket(20.6)
+    assert overlap(socket, BLOCK) == 0.0
+    check_motion(socket, BLOCK, lambda p, z: p.translate((0, 0, z)), range(0, 12, 2))
+    with pytest.raises(MatingError, match="step 20"):
+        check_motion(socket, BLOCK, _swing, steps=(0, 20))

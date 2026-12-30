@@ -2,10 +2,13 @@ import base64
 import json
 import os
 import re
+import subprocess
+import sys
 
 import cadquery as cq
 import numpy as np
 import pytest
+from PIL import Image
 
 import render_assembly
 from assembly import PALETTE, export_assembly
@@ -215,6 +218,22 @@ def test_section_on_a_face_shows_the_part_behind_it(tmp_path, opengl):
     cup, lid, _ = cut_areas(tmp_path, cup_and_lid(), "z", 20)
     assert cup == pytest.approx(40 * 40 - 30 * 30, rel=0.06)
     assert lid == 0
+
+
+def test_extra_section_leaves_the_sheets_alone(tmp_path, opengl):
+    data = export(tmp_path, cup_and_lid(), sections=[(a, 0.5) for a in "xyxy"])
+    sheet = tmp_path / "sheet.png"
+    render_assembly.render_sections(data, str(sheet))
+    with Image.open(sheet) as image:  # four panels, two to a row
+        assert image.width < 3 * render_assembly.PANEL < 2 * image.height
+
+    [source] = tmp_path.glob("*.assembly.json")
+    before = set(tmp_path.iterdir())
+    script = os.path.join(REPO_ROOT, "render_assembly.py")
+    subprocess.run([sys.executable, script, str(source),
+                    "--section", "x=1.5"], check=True)
+    [made] = set(tmp_path.iterdir()) - before
+    assert made.name.endswith("_section_x1.5_preview.png")
 
 
 @pytest.fixture
