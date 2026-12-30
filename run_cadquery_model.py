@@ -12,7 +12,8 @@ Usage:
 
 3MF and STEP files produced by the script (via cq.exporters.export(result,
 "name.3mf") / cq.exporters.export(result, "name.step")) are discovered
-automatically and reported alongside the STLs.
+automatically and reported alongside the STLs. So are assemblies written by
+assembly.export_assembly; --preview renders each one.
 
 Emits a single JSON object to stdout (key order matches the emitted JSON):
     {
@@ -32,6 +33,11 @@ Emits a single JSON object to stdout (key order matches the emitted JSON):
       "overhangs": [{"stl": "a.stl",        # surfaces over 45 deg from vertical, one entry
                      "area_mm2": 0.0,       # per STL (after --preview/--strict/--bed).
                      "regions": []}, ...],  # Largest region first. Never fails the run.
+      "assemblies": [{"data": "a.assembly.json",             # every assembly written.
+                      "viewer": "a_viewer.html",             # The other three are null
+                      "exploded": "a_exploded_preview.png",  # without --preview or when
+                      "sections": "a_sections_preview.png"}],  # rendering failed;
+                                                               # "sections" also for sections=[].
       "stdout": "...",
       "stderr": "...",
       "returncode": 0,                      # -1 on timeout / spawn failure
@@ -174,6 +180,31 @@ def _process_stls(stls, views, strict, want_preview, bed=None):
     return out
 
 
+def _process_assemblies(paths, want_preview):
+    """Render the viewer page and PNG sheets of each assembly.
+
+    The page needs no OpenGL and comes first, so it exists even where the
+    PNGs fail. Returns (one dict per assembly, list of error strings).
+    """
+    out, errors = [], []
+    for path in paths:
+        entry = {"data": path, "viewer": None, "exploded": None, "sections": None}
+        out.append(entry)
+        if not want_preview:
+            continue
+        import render_assembly
+        targets = render_assembly.output_paths(path)
+        try:
+            data = render_assembly.load_assembly(path)
+            for key, render in (("viewer", render_assembly.write_html),
+                                ("exploded", render_assembly.render_exploded),
+                                ("sections", render_assembly.render_sections)):
+                entry[key] = render(data, targets[key])
+        except Exception as e:
+            errors.append(f"Assembly render failed ({path}): {e}")
+    return out, errors
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Run a CadQuery model script and report a JSON result",
@@ -182,7 +213,8 @@ def main():
     )
     parser.add_argument("script", help="Path to the CadQuery .py file")
     parser.add_argument("--preview", action="store_true",
-                        help="Render a multi-view preview PNG for every STL the script wrote")
+                        help="Render a multi-view preview PNG for every STL the script wrote, "
+                             "and a viewer page and PNG sheets for every assembly")
     parser.add_argument("--strict", action="store_true",
                         help="Fail with exit code 1 if any STL is not watertight, "
                              "or if the script produced no STL at all")
@@ -221,6 +253,7 @@ def main():
         "bboxes": [],
         "fits_bed": None,
         "overhangs": [],
+        "assemblies": [],
         "stdout": "",
         "stderr": "",
         "returncode": -1,
@@ -250,13 +283,16 @@ def main():
     result["returncode"] = proc.returncode
     result["success"] = proc.returncode == 0
 
+    assemblies = []
     if result["success"]:
-        found = _new_files_by_ext(script_dir, started, ("stl", "3mf", "step", "stp"))
+        found = _new_files_by_ext(
+            script_dir, started, ("stl", "3mf", "step", "stp", "assembly.json"))
         result["stls"] = found["stl"]
         result["threemfs"] = found["3mf"]
         # CadQuery writes .step by convention; .stp is accepted too. Both
         # are merged into one list (newest-first within each extension).
         result["steps"] = found["step"] + found["stp"]
+        assemblies = found["assembly.json"]
 
     # --strict implies the run must produce at least one STL. A script that
     # exits 0 but forgot to call cq.exporters.export() would otherwise slip
@@ -281,6 +317,12 @@ def main():
         if processed["error"]:
             _append_stderr(result, processed["error"])
             result["success"] = False
+
+    # Last, so that a failed render does not hide the checks above.
+    result["assemblies"], errors = _process_assemblies(assemblies, args.preview)
+    for error in errors:
+        _append_stderr(result, error)
+        result["success"] = False
 
     result["stl"] = result["stls"][0] if result["stls"] else None
     result["preview"] = result["previews"][0] if result["previews"] else None

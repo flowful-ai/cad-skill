@@ -37,3 +37,7 @@ jobs:
         run: uv run --no-project python -m pytest -v
       - name: Run an example through the wrapper
         run: uv run --no-project python run_cadquery_model.py examples/cat_flap_cover.py --strict --bed a1
+      - name: Run a multi-part example and build its viewer page
+        run: |
+          uv run --no-project python run_cadquery_model.py examples/desk_cable_tray.py --strict --bed a1
+          uv run --no-project python render_assembly.py examples/desk_cable_tray.assembly.json --html-only
