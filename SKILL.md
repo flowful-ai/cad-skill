@@ -11,14 +11,14 @@ This skill generates parametric 3D models using **CadQuery** (Python) and export
 
 ## Setup
 
-CadQuery requires Python 3.10-3.12 (the OCC kernel lacks 3.13+ wheels). Run from this skill's directory. With [uv](https://docs.astral.sh/uv/), which downloads Python 3.12 if the machine lacks it:
+CadQuery requires Python 3.11-3.14. Run from this skill's directory. With [uv](https://docs.astral.sh/uv/), which downloads Python 3.12 if the machine lacks it:
 
 ```bash
 uv venv --python 3.12 && source .venv/bin/activate
 uv pip install -r requirements.txt
 ```
 
-Without uv, when Python 3.10-3.12 is already installed:
+Without uv, when Python 3.11-3.14 is already installed (use its version in the first command):
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
