@@ -254,7 +254,12 @@ def _render_section(meshes, colors, axis, position):
 
 
 def render_sections(data, output_path):
-    """One panel per section plane, looking straight at the cut."""
+    """One panel per section plane, looking straight at the cut.
+
+    Returns None, and writes nothing, when the assembly asks for no sections.
+    """
+    if not data["sections"]:
+        return None
     meshes = part_meshes(data)
     colors = [_rgb(part["color"]) for part in data["parts"]]
     panels, cuts = [], []
@@ -316,7 +321,8 @@ def main():
         print(write_html(data, paths["viewer"]))
         if not args.html_only:
             print(render_exploded(data, paths["exploded"]))
-            print(render_sections(data, paths["sections"]))
+            if render_sections(data, paths["sections"]):
+                print(paths["sections"])
     except (OSError, ValueError, KeyError, RuntimeError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(1)

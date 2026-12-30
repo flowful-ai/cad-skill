@@ -38,9 +38,10 @@ def _is_unnamed(name):
     return True
 
 
-def _part_name(path, index):
+def _part_name(path, root, index):
     """Turn "root/sub/part" into "sub/part", without generated names."""
-    *groups, name = path.split("/")[1:] or [path]
+    # `root` may itself contain a slash, as in "Box w/ lid".
+    *groups, name = path.removeprefix(root + "/").split("/")
     if _is_unnamed(name):
         name = f"part {index + 1}"
     return "/".join([g for g in groups if not _is_unnamed(g)] + [name])
@@ -93,7 +94,8 @@ def export_assembly(assy, path, explode=None, sections=None, title=None,
               parts. When omitted, parts move away from the middle; when
               given, parts not listed stay in place.
     sections: [(axis, position)] planes to cut at, such as ("x", 200). Pick
-              the ones that cross a joint. Default: the middle of each axis.
+              the ones that cross a joint. Default: the middle of each axis;
+              [] for no section sheet.
     title:    default: the name of the assembly, or else of the file.
     """
     if not str(path).endswith(SUFFIX):
@@ -112,7 +114,7 @@ def export_assembly(assy, path, explode=None, sections=None, title=None,
         bounds.append(_bounds(points))
         rgb = color.toTuple()[:3] if color else None
         parts.append({
-            "name": _part_name(full_name, index),
+            "name": _part_name(full_name, assy.name, index),
             "color": ("#" + "".join(f"{round(c * 255):02x}" for c in rgb)
                       if rgb else PALETTE[index % len(PALETTE)]),
             "positions": _pack("f", (c for p in points for c in p)),
