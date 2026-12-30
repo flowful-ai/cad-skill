@@ -153,6 +153,7 @@ def _build_grid(bounds):
 MODEL_COLOR = (0.42, 0.62, 0.92)  # medium blue
 _BACKGROUND = (0.90, 0.90, 0.92)
 _FEATURE_ANGLE = 30  # degrees; a sharper corner is an edge, not a curve
+_MAX_LINE_SHIFT = 0.3  # mm, less than the thinnest wall a printer makes
 
 
 def _polydata(tm):
@@ -196,10 +197,12 @@ def _add_part(renderer, tm, color):
     actor.GetProperty().SetColor(0.12, 0.13, 0.16)
     actor.GetProperty().SetLineWidth(1.2 * _OVERSAMPLE)
     actor.GetProperty().LightingOff()
-    # Bring the lines 0.1% closer to the eye, so that the faces they lie on do
-    # not half bury them. Scaling about the eye leaves them in place on screen.
-    actor.SetOrigin(renderer.GetActiveCamera().GetPosition())
-    actor.SetScale(0.999)
+    # Bring the lines a little closer to the eye, so that the faces they lie on
+    # do not half bury them. Scaling about the eye leaves them in place on
+    # screen. More than a wall's thickness would show what is behind the wall.
+    camera = renderer.GetActiveCamera()
+    actor.SetOrigin(camera.GetPosition())
+    actor.SetScale(1 - min(0.001, _MAX_LINE_SHIFT / camera.GetDistance()))
     renderer.AddActor(actor)
 
 
@@ -354,6 +357,7 @@ def title_from_path(path):
 
 def _info_lines(tm):
     """Two-line footer with dimensions, volume, triangle count, and status."""
+    tm.fix_normals()  # triangles facing the wrong way would subtract volume
     extents = tm.bounding_box.extents
     line1 = f"Bounding box: {extents[0]:.1f} x {extents[1]:.1f} x {extents[2]:.1f} mm"
     try:

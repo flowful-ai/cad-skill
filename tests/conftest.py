@@ -20,13 +20,11 @@ def run(script_path, *extra_args):
     return result.returncode, data
 
 
-def has_opengl():
-    import preview
-    try:
-        preview._open_window(8, 8).Finalize()
-    except RuntimeError:
-        return False
-    return True
+def has_opengl(env=None):
+    """Whether previews render, in a new process with the variables `env`."""
+    code = "import preview; preview._open_window(8, 8)"
+    return subprocess.run([sys.executable, "-c", code], cwd=REPO_ROOT, env=env,
+                          capture_output=True).returncode == 0
 
 
 @pytest.fixture(scope="session")
