@@ -2,8 +2,8 @@ import cadquery as cq
 import pytest
 
 import mesh_io
-from mating import check_mating, check_motion, overlap
-from multiconnect import (MulticonnectError, connectors, cut_slots,
+from mating import check_mating, check_motion
+from multiconnect import (ABOVE, MulticonnectError, connectors, cut_slots,
                           slot_positions)
 
 Z = 25
@@ -37,21 +37,45 @@ def test_slides_on_and_holds():
     check_motion(plate, pins, lambda p, z: p.translate((0, 0, -z)), range(0, 41, 4))
 
 
-def test_snap_resists_lifting():
-    xs = slot_positions(60)
-    plate, pins = cut_slots(_plate(), xs, Z), connectors(xs, Z)
-    pinch = [overlap(plate, pins.translate((0, 0, -d))) for d in (0, 1, 10)]
-    assert pinch[1] > pinch[0]              # hardest on the way out
-    assert pinch[1] < 1.5 * len(xs)         # but a squeeze, not a wall
-    assert pinch[2] == pytest.approx(0, abs=0.01)
+def test_snap_clicks():
+    """Free when seated, then a squeeze to get past: a peak, not friction."""
+    plate = cut_slots(_plate(30), [0], Z)
+
+    def squeeze(lift):
+        """How far the connector sinks into the slot walls, in mm."""
+        hit = plate.intersect(connectors([0], Z - lift))
+        solids = hit.solids().vals()
+        return max((s.BoundingBox().xlen for s in solids), default=0)
+
+    assert squeeze(0) == 0
+    assert squeeze(1.5) < squeeze(3)
+    assert squeeze(3) == pytest.approx(0.25, abs=0.03)
+    assert squeeze(6) < squeeze(3)
+    assert squeeze(12) == 0
+
+
+def test_front_may_hang_lower_than_the_back():
+    front = cq.Workplane("XY", origin=(0, -16.5, -20)).box(
+        60, 20, 40, centered=(True, True, False))
+    part = cut_slots(_plate().union(front), slot_positions(60), Z)
+    assert part.val().BoundingBox().zmin == pytest.approx(-20)
+
+
+def test_smallest_back():
+    assert cut_slots(_plate(28, 5.35, 28), [0], 28 - 1.2 - ABOVE).val().isValid()
 
 
 @pytest.mark.parametrize("plate, xs, z, message", [
     (_plate(y=3), [0], Z, "must lie on Y=0"),
-    (_plate(thick=4.5), [0], Z, "breaks through"),
+    (_plate(thick=4.5), [0], Z, "breaks out"),
+    (_plate().cut(_plate(60, 3, 10).translate((0, 0, 5))), [0], Z, "breaks out"),
     (_plate(height=35), [0], Z, "reach z="),
     (_plate(), [0], 5, "stick out below"),
-    (_plate(), [-10, 10], Z, "25.0 mm apart"),
+    (_plate(), [-10, 10], Z, "do not meet the holes"),
+    (_plate(100), [0, 37.5], Z, "do not meet the holes"),
+    (_plate(20.4), [0], Z, "make it wider"),
+    (_plate().translate((40, 0, 0)), [-12.5, 12.5], Z, "centre it"),
+    (_plate(), [], Z, "no slots"),
 ])
 def test_errors_say_what_to_change(plate, xs, z, message):
     with pytest.raises(MulticonnectError, match=message):

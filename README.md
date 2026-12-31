@@ -101,6 +101,7 @@ The story behind the skill: [I Taught Claude to Design 3D-Printable Parts. Here'
 | `mating.py` | Fit check for parts that go together: no collision when assembled, the joint locates instead of rattling, and lids and hinges can move without hitting anything. Vendored next to generated scripts. |
 | `threads.py` | Printable screw threads for jars, lids and knobs, as a matching pair. Vendored next to generated scripts. |
 | `multiconnect.py` | Slots that hang a part on a Multiboard wall with Multiconnect connectors. They click and print without supports. Vendored next to generated scripts. |
+| `mounts.md` | How to design a part that holds an object: model the object, check each step of its use, hang it on a Multiboard. |
 | `joints.md` | How to design snap-fits, screw threads and print-in-place hinges. |
 | `assembly.py` | Exports a `cq.Assembly` for the viewer: assembled positions, exploded offsets, section planes. Vendored next to generated scripts. |
 | `render_assembly.py` | Turns that export, or a single STL, into the viewer page (from `assembly_viewer.html`) and the exploded and section PNGs. |

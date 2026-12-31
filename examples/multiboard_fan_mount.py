@@ -184,12 +184,13 @@ for way in (fan, turned):
     check_motion(result, way, lambda p, z: p.translate((0, 0, z)), range(0, 31, 5))
 # Knocked from the side or the front, it stays in
 check_mating(result, fan, clearance=fit_clearance, axes=("x", "y"))
-# The mount slides down over the connectors, and cannot come off the board
+# On the connectors, the mount cannot come off the board
+check_mating(result, pins, clearance=0.25, axes=("x", "y"))
+# Pulled up with the fan, it has to pop past the snap
+assert overlap(result, pins.translate((0, 0, -3))) > 0
+# Apart from the snap, it slides on freely
 no_snap = cut_slots(body, slot_xs, connector_z, snap=False)
 check_motion(no_snap, pins, lambda p, z: p.translate((0, 0, -z)), range(0, 41, 5))
-check_mating(no_snap, pins, clearance=0.25, axes=("x", "y"))
-# Pulled up with the fan, it has to squeeze past the snap
-assert overlap(result, pins.translate((0, 0, -1))) > overlap(result, pins) > 0
 
 # ============================================================
 # EXPORT

@@ -68,11 +68,9 @@ This is especially important for: phone cases/stands, charger mounts, PCB enclos
 
 When the thing to fit is in the user's home (a hole, a frame, a pipe), ask for a photo with a tape measure laid across it, one per axis. A photo often answers more than the number:
 
-- **Read the tape where the object ends**, not where the hook sits. The hook is zero; check the hook is actually on the object's edge.
+- **Read the tape where the object ends**, not where the hook sits. The hook is zero; check the hook is actually on the object's edge. On calipers, read where the zero of the sliding scale points, not the slider's edge. Jaws resting on pads or screws already include them, so don't add them again.
 - **Read the brand and model off the object** (moulded logos, labels). A product that matches the measured size gives you the spec sheet values for hidden dimensions, like the cut-out behind a frame. Use the measurement to confirm the model, and the spec for what the tape can't reach.
-- **Look at the surroundings**: distance to a floor, hinge or wall, paint shadows of an older fitting, existing screw holes. They bound how far the part can extend.
-- **Ask to see every side, the underside too.** Vents, ports, buttons and strap holes hide there, and a holder must not cover them.
-- **Reading calipers**: zoom into the scale and read where the *zero of the sliding scale* points, not the edge of the slider. Check what the jaws touch: if they rest on pads, screws or ribs, the reading already includes them, so don't add them again.
+- **Look at the surroundings**: distance to a floor, hinge or wall, paint shadows of an older fitting, existing screw holes. They bound how far the part can extend. Ask to see every side of the object, the underside too: vents, ports and strap holes hide there.
 - **Ask for the one measurement only the user can take** (the hole once the old part is off, a door thickness) and keep that dimension a named parameter so it can be corrected before printing.
 
 ## Core Workflow
@@ -297,7 +295,7 @@ result = outer.cut(inner)
 .hole(screw_d + fit_clearance)  # on the diameter: enough for a screw
 ```
 
-**Snap-fits, screw threads, hinges:** read `joints.md` first. It has the clearances, the strain limits, the bundled `threads.py`, and what breaks in print.
+**Snap-fits, screw threads, hinges:** read `joints.md` first. It has the clearances, the strain limits, the bundled `threads.py`, and what breaks in print. **Holders, docks, Multiboard walls:** read `mounts.md` first. It has the checks for each step of use, and the bundled `multiconnect.py`.
 
 **Ventilation grid:**
 ```python
@@ -422,42 +420,6 @@ When `--bed` rejects a part, try in this order:
 
 Put the joint where it prints without supports (vertical cheeks, butt ends), and run the mating check above on it. See `examples/desk_cable_tray.py`.
 
-## Holders, Mounts and Docks
-
-For a part that holds a real object, the object is half of the design.
-
-**Model the object, not a box of its size.** Build a stand-in from the photos: main body, corners, anything that sticks out (pads, buttons, nozzle), and every opening (vents, ports, strap holes). Measured dimensions go in one parameter group and guesses in another. Use it in the fit checks and add it to the assembly, so the user recognises their object in the viewer. See `examples/multiboard_fan_mount.py`.
-
-**Go through how it is used**, and turn each step into a check in the script or an answer you can give:
-
-| Step | Question | Check |
-|------|----------|-------|
-| Put in, take out | Does the widest part pass, also turned around if the user may do that? | `check_motion` |
-| Knock | Does it stay in when pushed from the side or the front? | `check_mating` |
-| Hard tug | Pulled out quickly, does the holder stay on the wall? Gravity alone does not count. | snap, screw or tape on the holder, `overlap` with the part moved 1mm |
-| Grip | Can the hand reach the handle? Cut the front low in the middle and keep the corners. | the assembled preview |
-| Plugged in | Are ports, buttons, vents and the strap hole free while it sits there? | the assembled preview |
-| Hang it up | Can the holder reach its fasteners, and is there room to slide it on? | `check_motion` |
-
-Hold the object by its measured part. Walls beside a narrower part of it add plastic, not support.
-
-### Multiboard walls
-
-For a part that hangs on a Multiboard, **use the bundled `multiconnect.py`; don't model the slots by hand**. Copy it next to the script:
-
-```python
-from multiconnect import ABOVE, BACK_T, connectors, cut_slots, slot_positions
-
-xs = slot_positions(width)          # slots 25mm apart, centred
-z = back_h - 3 - ABOVE              # height of the connectors
-part = cut_slots(part, xs, z)       # last; back flat on Y=0, part at Y-
-```
-
-- Make the back `BACK_T` (6.5mm) thick and at least 28mm high: 10mm below the connectors, 16mm above. Print it upright, without supports.
-- The slots click (Multiconnect v2) and take v1 connectors too. For the fit checks, cut the same part with `snap=False`: the snap overlaps the connector on purpose.
-- `connectors(xs, z)` returns stand-ins for the checks and the viewer. Tell the user to get one connector per slot; they are not part of the print.
-- Ask which connector the user has. Multipoint and plain snaps need another back.
-
 ## Gridfinity Bins
 
 For any Gridfinity request (bins, inserts, cradles for the 42mm modular grid system), **use the bundled `gridfinity.py` module; never hand-roll the base profile**. The module is tested, spec-compatible (base profile, stacking lip, 6x2mm magnet bores, M3 screw holes on the 26mm square), and validates parameters with actionable errors.
@@ -533,6 +495,5 @@ Before delivering a model, verify:
 - [ ] Every part fits the user's printer (`--bed` passed)
 - [ ] Every part is one valid solid (`isValid()`, `solids().size() == 1`)
 - [ ] Mating parts checked for collision and capture, and moving ones with `check_motion` (multi-part only)
-- [ ] For a holder: every step of its use checked, and no port, vent or button covered
 - [ ] Exploded and section sheets inspected (multi-part only)
 - [ ] STL, preview PNG and viewer page delivered to user
