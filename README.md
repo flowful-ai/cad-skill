@@ -82,6 +82,7 @@ Some of these are printed and published on [MakerWorld](https://makerworld.com/e
 | <img src="docs/desk_cable_tray_preview.png" alt="Under-desk cable tray segment" width="400"> | **Under-desk cable tray**<br>At 400 mm it is too long for a 256 mm bed, so it prints as identical segments that slide together. The script checks the joint before exporting.<br>[Script](examples/desk_cable_tray.py) |
 | <img src="docs/screw_jar_exploded.png" alt="Jar with a screw lid, closed and open" width="400"> | **Jar with a screw lid**<br>The lid opens in just under a turn. The script turns it in steps to check that the thread never jams ([cut](docs/screw_jar_sections.png)).<br>[Script](examples/screw_jar.py) |
 | <img src="docs/snap_lid_box_exploded.png" alt="Box with a snap lid, closed and open" width="400"> | **Box with a snap lid**<br>A slot frees a strip that bends along its layers when the lid clicks in. The script calculates how far it may bend ([cut](docs/snap_lid_box_sections.png)).<br>[Script](examples/snap_lid_box.py) |
+| <img src="docs/multiboard_fan_mount_exploded.png" alt="Multiboard mount for a handheld fan" width="400"> | **Multiboard mount for a handheld fan**<br>Sized from a sketch and caliper photos. The script drops the fan in both ways round, and checks that the mount clicks onto its Multiconnect connectors ([mount alone](docs/multiboard_fan_mount_preview.png)).<br>[Script](examples/multiboard_fan_mount.py) |
 | <img src="docs/gridfinity_d110_bin_preview.png" alt="Gridfinity bin for the D110 label printer" width="400"> | **Gridfinity bin for a D110 label printer**<br>A 3x2 cradle made with the bundled Gridfinity generator.<br>[Script](examples/gridfinity_d110_bin.py) |
 | <img src="docs/magnet_catch_preview.png" alt="Frame side of a magnetic door catch" width="400"> | **Magnetic door catch**<br>The frame side is shown here; the [door side](docs/magnet_strike_preview.png) is a second part. |
 | <img src="docs/iphone13_pro_case_preview.png" alt="iPhone 13 Pro case" width="400"> | **iPhone 13 Pro case** |
@@ -99,12 +100,14 @@ The story behind the skill: [I Taught Claude to Design 3D-Printable Parts. Here'
 | `gridfinity.py` | Tested Gridfinity bin generator (base profile, stacking lip, magnets, compartments, custom pockets). Vendored next to generated scripts. |
 | `mating.py` | Fit check for parts that go together: no collision when assembled, the joint locates instead of rattling, and lids and hinges can move without hitting anything. Vendored next to generated scripts. |
 | `threads.py` | Printable screw threads for jars, lids and knobs, as a matching pair. Vendored next to generated scripts. |
+| `multiconnect.py` | Slots that hang a part on a Multiboard wall with Multiconnect connectors. They click and print without supports. Vendored next to generated scripts. |
+| `mounts.md` | How to design a part that holds an object: model the object, check each step of its use, hang it on a Multiboard. |
 | `joints.md` | How to design snap-fits, screw threads and print-in-place hinges. |
 | `assembly.py` | Exports a `cq.Assembly` for the viewer: assembled positions, exploded offsets, section planes. Vendored next to generated scripts. |
 | `render_assembly.py` | Turns that export, or a single STL, into the viewer page (from `assembly_viewer.html`) and the exploded and section PNGs. |
 | `vendor/three/` | [three.js](https://threejs.org/) (MIT), inlined in every viewer page. |
 | `outline_from_scan.py` | Extracts a pocket outline from a 3D scan of an object (align, scale, slice, union), ready for `add_polygon_pocket`. |
-| `examples/` | Example model scripts: Gridfinity bins (D110 cradle, MX Master 3 diagonal bin), cat flap cover plate, segmented desk cable tray, jar with a screw lid, box with a snap lid. |
+| `examples/` | Example model scripts: Gridfinity bins (D110 cradle, MX Master 3 diagonal bin), cat flap cover plate, segmented desk cable tray, jar with a screw lid, box with a snap lid, Multiboard fan mount. |
 | `preview.py` | Headless STL to 6-view PNG renderer (trimesh + VTK). Use `--strict` to fail on non-watertight meshes. |
 | `run_cadquery_model.py` | Subprocess wrapper that runs a CadQuery script, captures errors, optionally renders the preview, checks each part against the printer's build volume (`--bed a1`), reports overhangs that may need support, renders assemblies, and emits a JSON result so Claude can self-correct in a loop. |
 | `mesh_io.py` | STL loading with validation (no VTK dependency). Used by the wrapper and converter. |

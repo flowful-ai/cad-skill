@@ -1,6 +1,6 @@
 ---
 name: parametric-3d-printing
-description: "Use this skill when the user wants to design a 3D-printable physical object they intend to manufacture. Triggers: any mention of '3D print', 'STL', 'parametric model', 'Gridfinity', 'enclosure', 'bracket', 'mount', 'case', 'housing', 'CadQuery', 'OpenSCAD', or a specific FDM printer (Bambu Lab, Prusa, Ender); questions about print-friendly design, snap-fits, tolerances, or wall thickness; and requests for functional parts like Arduino enclosures, cable organizers, wall mounts, adapters, or mechanical components. Also fires when the user describes a real physical object to make, provided the goal is to manufacture it. Do NOT use for: 3D rendering, animation, game assets, digital-only art, photogrammetry, sculpting, editing an existing STL file the user already has, or any 3D work that is not heading toward a printer."
+description: "Use this skill when the user wants to design a 3D-printable physical object they intend to manufacture. Triggers: any mention of '3D print', 'STL', 'parametric model', 'Gridfinity', 'Multiboard', 'Multiconnect', 'enclosure', 'bracket', 'mount', 'case', 'housing', 'CadQuery', 'OpenSCAD', or a specific FDM printer (Bambu Lab, Prusa, Ender); questions about print-friendly design, snap-fits, tolerances, or wall thickness; and requests for functional parts like Arduino enclosures, cable organizers, wall mounts, adapters, or mechanical components. Also fires when the user describes a real physical object to make, provided the goal is to manufacture it. Do NOT use for: 3D rendering, animation, game assets, digital-only art, photogrammetry, sculpting, editing an existing STL file the user already has, or any 3D work that is not heading toward a printer."
 ---
 
 # Parametric 3D Printing with CadQuery
@@ -68,9 +68,9 @@ This is especially important for: phone cases/stands, charger mounts, PCB enclos
 
 When the thing to fit is in the user's home (a hole, a frame, a pipe), ask for a photo with a tape measure laid across it, one per axis. A photo often answers more than the number:
 
-- **Read the tape where the object ends**, not where the hook sits. The hook is zero; check the hook is actually on the object's edge.
+- **Read the tape where the object ends**, not where the hook sits. The hook is zero; check the hook is actually on the object's edge. On calipers, read where the zero of the sliding scale points, not the slider's edge. Jaws resting on pads or screws already include them, so don't add them again.
 - **Read the brand and model off the object** (moulded logos, labels). A product that matches the measured size gives you the spec sheet values for hidden dimensions, like the cut-out behind a frame. Use the measurement to confirm the model, and the spec for what the tape can't reach.
-- **Look at the surroundings**: distance to a floor, hinge or wall, paint shadows of an older fitting, existing screw holes. They bound how far the part can extend.
+- **Look at the surroundings**: distance to a floor, hinge or wall, paint shadows of an older fitting, existing screw holes. They bound how far the part can extend. Ask to see every side of the object, the underside too: vents, ports and strap holes hide there.
 - **Ask for the one measurement only the user can take** (the hole once the old part is off, a door thickness) and keep that dimension a named parameter so it can be corrected before printing.
 
 ## Core Workflow
@@ -295,7 +295,7 @@ result = outer.cut(inner)
 .hole(screw_d + fit_clearance)  # on the diameter: enough for a screw
 ```
 
-**Snap-fits, screw threads, hinges:** read `joints.md` first. It has the clearances, the strain limits, the bundled `threads.py`, and what breaks in print.
+**Snap-fits, screw threads, hinges:** read `joints.md` first. It has the clearances, the strain limits, the bundled `threads.py`, and what breaks in print. **Holders, docks, Multiboard walls:** read `mounts.md` first. It has the checks for each step of use, and the bundled `multiconnect.py`.
 
 **Ventilation grid:**
 ```python

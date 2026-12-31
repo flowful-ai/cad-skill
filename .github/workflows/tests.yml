@@ -48,3 +48,4 @@ jobs:
         run: |
           uv run --no-project python run_cadquery_model.py examples/snap_lid_box.py --strict --bed a1
           uv run --no-project python run_cadquery_model.py examples/screw_jar.py --strict --bed a1
+          uv run --no-project python run_cadquery_model.py examples/multiboard_fan_mount.py --strict --bed a1
